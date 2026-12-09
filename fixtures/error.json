@@ -1,0 +1,35 @@
+{
+  "fixture": "error",
+  "specVersion": "1.0.0-draft.1",
+  "protocol": "GPP/1",
+  "description": "Non-fatal INVALID_PAYLOAD error for a malformed share, referencing the offending envelope id.",
+  "covers": [
+    "error",
+    "invalid-payload"
+  ],
+  "messages": [
+    {
+      "direction": "pool-to-client",
+      "payloadSchema": "error.schema.json",
+      "message": {
+        "v": 1,
+        "type": "error",
+        "id": "01KC1C98W0000000000000000H",
+        "ts": 1765278021000,
+        "payload": {
+          "code": "INVALID_PAYLOAD",
+          "message": "share.solution must be non-empty",
+          "retryable": false,
+          "ref": "01KC1C98W0000000000000000D",
+          "details": {
+            "field": "payload.solution"
+          }
+        }
+      },
+      "msgpack": {
+        "hex": "85a26964ba30314b4331433938573030303030303030303030303030303048a77061796c6f616485a4636f6465af494e56414c49445f5041594c4f4144a764657461696c7381a56669656c64b07061796c6f61642e736f6c7574696f6ea76d657373616765d92073686172652e736f6c7574696f6e206d757374206265206e6f6e2d656d707479a3726566ba30314b4331433938573030303030303030303030303030303044a9726574727961626c65c2a27473cf0000019b02c4f588a474797065a56572726f72a17601",
+        "bytes": 203
+      }
+    }
+  ]
+}

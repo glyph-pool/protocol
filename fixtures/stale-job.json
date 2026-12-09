@@ -1,0 +1,55 @@
+{
+  "fixture": "stale-job",
+  "specVersion": "1.0.0-draft.1",
+  "protocol": "GPP/1",
+  "description": "Share referencing a retired job; final stale verdict with reasonCode JOB_STALE, no score, no credit.",
+  "covers": [
+    "stale",
+    "job",
+    "verdict"
+  ],
+  "messages": [
+    {
+      "direction": "client-to-pool",
+      "payloadSchema": "share.schema.json",
+      "message": {
+        "v": 1,
+        "type": "share",
+        "id": "01KC1C98W0000000000000000D",
+        "ts": 1765278020000,
+        "payload": {
+          "shareId": "0192f3a4-5b6c-7d8e-9f01-23456789abce",
+          "jobId": "01KC1C98W0000000000000000F",
+          "nonce": "7",
+          "solution": "ZmZmZmZmZmZmZmZmZmZmZmZmZmZmZmZmZmZmZmZmZmY="
+        }
+      },
+      "msgpack": {
+        "hex": "85a26964ba30314b4331433938573030303030303030303030303030303044a77061796c6f616484a56a6f624964ba30314b4331433938573030303030303030303030303030303046a56e6f6e6365a137a773686172654964d92430313932663361342d356236632d376438652d396630312d323334353637383961626365a8736f6c7574696f6ec4206666666666666666666666666666666666666666666666666666666666666666a27473cf0000019b02c4f1a0a474797065a57368617265a17601",
+        "bytes": 196
+      }
+    },
+    {
+      "direction": "pool-to-client",
+      "payloadSchema": "verdict.schema.json",
+      "message": {
+        "v": 1,
+        "type": "verdict",
+        "id": "01KC1C98W0000000000000000G",
+        "ts": 1765278020100,
+        "payload": {
+          "shareId": "0192f3a4-5b6c-7d8e-9f01-23456789abce",
+          "status": "stale",
+          "stage": "pool",
+          "final": true,
+          "duplicate": false,
+          "reasonCode": "JOB_STALE"
+        }
+      },
+      "msgpack": {
+        "hex": "85a26964ba30314b4331433938573030303030303030303030303030303047a77061796c6f616486a96475706c6963617465c2a566696e616cc3aa726561736f6e436f6465a94a4f425f5354414c45a773686172654964d92430313932663361342d356236632d376438652d396630312d323334353637383961626365a57374616765a4706f6f6ca6737461747573a57374616c65a27473cf0000019b02c4f204a474797065a776657264696374a17601",
+        "bytes": 177
+      }
+    }
+  ]
+}

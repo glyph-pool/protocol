@@ -1,0 +1,28 @@
+{
+  "fixture": "ping",
+  "specVersion": "1.0.0-draft.1",
+  "protocol": "GPP/1",
+  "description": "Application-level RTT probe.",
+  "covers": [
+    "ping"
+  ],
+  "messages": [
+    {
+      "direction": "pool-to-client",
+      "payloadSchema": "ping.schema.json",
+      "message": {
+        "v": 1,
+        "type": "ping",
+        "id": "01KC1C98W0000000000000000Q",
+        "ts": 1765278031000,
+        "payload": {
+          "nonce": 1
+        }
+      },
+      "msgpack": {
+        "hex": "85a26964ba30314b4331433938573030303030303030303030303030303051a77061796c6f616481a56e6f6e636501a27473cf0000019b02c51c98a474797065a470696e67a17601",
+        "bytes": 72
+      }
+    }
+  ]
+}

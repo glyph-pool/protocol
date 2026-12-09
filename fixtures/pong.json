@@ -1,0 +1,29 @@
+{
+  "fixture": "pong",
+  "specVersion": "1.0.0-draft.1",
+  "protocol": "GPP/1",
+  "description": "RTT reply carrying the ping nonce and the pool clock.",
+  "covers": [
+    "pong"
+  ],
+  "messages": [
+    {
+      "direction": "client-to-pool",
+      "payloadSchema": "pong.schema.json",
+      "message": {
+        "v": 1,
+        "type": "pong",
+        "id": "01KC1C98W0000000000000000R",
+        "ts": 1765278031002,
+        "payload": {
+          "nonce": 1,
+          "serverTime": 1765278031002
+        }
+      },
+      "msgpack": {
+        "hex": "85a26964ba30314b4331433938573030303030303030303030303030303052a77061796c6f616482a56e6f6e636501aa73657276657254696d65cf0000019b02c51c9aa27473cf0000019b02c51c9aa474797065a4706f6e67a17601",
+        "bytes": 92
+      }
+    }
+  ]
+}

@@ -1,0 +1,34 @@
+{
+  "fixture": "credit",
+  "specVersion": "1.0.0-draft.1",
+  "protocol": "GPP/1",
+  "description": "Epoch credit snapshot: final credited score and pending provisional score; requires gpp/credit-1.",
+  "covers": [
+    "credit",
+    "accounting",
+    "capability"
+  ],
+  "messages": [
+    {
+      "direction": "pool-to-client",
+      "payloadSchema": "credit.schema.json",
+      "message": {
+        "v": 1,
+        "type": "credit",
+        "id": "01KC1C98W0000000000000000M",
+        "ts": 1765278015000,
+        "payload": {
+          "epoch": 42,
+          "acceptedShares": 17,
+          "creditedScore": "17000",
+          "pendingScore": "1000",
+          "unit": "score"
+        }
+      },
+      "msgpack": {
+        "hex": "85a26964ba30314b433143393857303030303030303030303030303030304da77061796c6f616485ae616363657074656453686172657311ad637265646974656453636f7265a53137303030a565706f63682aac70656e64696e6753636f7265a431303030a4756e6974a573636f7265a27473cf0000019b02c4de18a474797065a6637265646974a17601",
+        "bytes": 139
+      }
+    }
+  ]
+}

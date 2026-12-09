@@ -1,0 +1,31 @@
+{
+  "fixture": "job-cancel",
+  "specVersion": "1.0.0-draft.1",
+  "protocol": "GPP/1",
+  "description": "Job retirement with a replacement job id.",
+  "covers": [
+    "job_cancel",
+    "cancellation"
+  ],
+  "messages": [
+    {
+      "direction": "pool-to-client",
+      "payloadSchema": "job-cancel.schema.json",
+      "message": {
+        "v": 1,
+        "type": "job_cancel",
+        "id": "01KC1C98W0000000000000000P",
+        "ts": 1765278030000,
+        "payload": {
+          "jobId": "01KC1C98W00000000000000006",
+          "reason": "replaced",
+          "replacementJobId": "01KC1C98W0000000000000000E"
+        }
+      },
+      "msgpack": {
+        "hex": "85a26964ba30314b4331433938573030303030303030303030303030303050a77061796c6f616483a56a6f624964ba30314b4331433938573030303030303030303030303030303036a6726561736f6ea87265706c61636564b07265706c6163656d656e744a6f624964ba30314b4331433938573030303030303030303030303030303045a27473cf0000019b02c518b0a474797065aa6a6f625f63616e63656ca17601",
+        "bytes": 164
+      }
+    }
+  ]
+}

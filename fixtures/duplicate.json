@@ -1,0 +1,63 @@
+{
+  "fixture": "duplicate",
+  "specVersion": "1.0.0-draft.1",
+  "protocol": "GPP/1",
+  "description": "Retransmission of the same shareId with a new envelope id; stored final verdict is replayed with duplicate=true and no extra credit.",
+  "covers": [
+    "idempotency",
+    "duplicate",
+    "verdict"
+  ],
+  "messages": [
+    {
+      "direction": "client-to-pool",
+      "payloadSchema": "share.schema.json",
+      "message": {
+        "v": 1,
+        "type": "share",
+        "id": "01KC1C98W0000000000000000B",
+        "ts": 1765278011000,
+        "payload": {
+          "shareId": "0192f3a4-5b6c-7d8e-9f01-23456789abcd",
+          "jobId": "01KC1C98W00000000000000006",
+          "nonce": "123456789",
+          "solution": "VVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVU=",
+          "hashrate": {
+            "hashesPerSecond": "12345678.9"
+          }
+        }
+      },
+      "msgpack": {
+        "hex": "85a26964ba30314b4331433938573030303030303030303030303030303042a77061796c6f616485a8686173687261746581af6861736865735065725365636f6e64aa31323334353637382e39a56a6f624964ba30314b4331433938573030303030303030303030303030303036a56e6f6e6365a9313233343536373839a773686172654964d92430313932663361342d356236632d376438652d396630312d323334353637383961626364a8736f6c7574696f6ec4205555555555555555555555555555555555555555555555555555555555555555a27473cf0000019b02c4ce78a474797065a57368617265a17601",
+        "bytes": 241
+      }
+    },
+    {
+      "direction": "pool-to-client",
+      "payloadSchema": "verdict.schema.json",
+      "message": {
+        "v": 1,
+        "type": "verdict",
+        "id": "01KC1C98W0000000000000000C",
+        "ts": 1765278011100,
+        "payload": {
+          "shareId": "0192f3a4-5b6c-7d8e-9f01-23456789abcd",
+          "status": "accepted",
+          "stage": "provider",
+          "final": true,
+          "duplicate": true,
+          "score": "98765432109876543210",
+          "credit": "1000",
+          "provider": {
+            "status": "accepted",
+            "reference": "pvd-7f3c9a1"
+          }
+        }
+      },
+      "msgpack": {
+        "hex": "85a26964ba30314b4331433938573030303030303030303030303030303043a77061796c6f616488a6637265646974a431303030a96475706c6963617465c3a566696e616cc3a870726f766964657282a97265666572656e6365ab7076642d37663363396131a6737461747573a86163636570746564a573636f7265b43938373635343332313039383736353433323130a773686172654964d92430313932663361342d356236632d376438652d396630312d323334353637383961626364a57374616765a870726f7669646572a6737461747573a86163636570746564a27473cf0000019b02c4cedca474797065a776657264696374a17601",
+        "bytes": 250
+      }
+    }
+  ]
+}

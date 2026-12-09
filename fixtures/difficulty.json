@@ -1,0 +1,31 @@
+{
+  "fixture": "difficulty",
+  "specVersion": "1.0.0-draft.1",
+  "protocol": "GPP/1",
+  "description": "Threshold update for jobs issued after effectiveFrom; the current job is unchanged.",
+  "covers": [
+    "difficulty",
+    "thresholds"
+  ],
+  "messages": [
+    {
+      "direction": "pool-to-client",
+      "payloadSchema": "difficulty.schema.json",
+      "message": {
+        "v": 1,
+        "type": "difficulty",
+        "id": "01KC1C98W00000000000000007",
+        "ts": 1765278000400,
+        "payload": {
+          "pool": "1000000000000",
+          "network": "1000000000000000",
+          "effectiveFrom": 1765278000300
+        }
+      },
+      "msgpack": {
+        "hex": "85a26964ba30314b4331433938573030303030303030303030303030303037a77061796c6f616483ad65666665637469766546726f6dcf0000019b02c4a4aca76e6574776f726bb031303030303030303030303030303030a4706f6f6cad31303030303030303030303030a27473cf0000019b02c4a510a474797065aa646966666963756c7479a17601",
+        "bytes": 138
+      }
+    }
+  ]
+}

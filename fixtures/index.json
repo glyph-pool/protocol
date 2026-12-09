@@ -1,0 +1,162 @@
+{
+  "protocol": "GPP/1",
+  "specVersion": "1.0.0-draft.1",
+  "endpoint": "wss://api.pool.glyphq.org/gpp/v1",
+  "messagePack": "Canonical encoding for fixture hex: keys sorted bytewise by UTF-8, shortest widths, bin for bytes, no ext, no floats, no nil for absent fields.",
+  "jsonProjection": "bin is base64; nonce and 256-bit values are decimal strings; absent optional fields are absent keys.",
+  "fixtures": [
+    {
+      "file": "handshake-hello.json",
+      "mandatory": true,
+      "covers": [
+        "handshake",
+        "auth",
+        "version",
+        "capabilities"
+      ],
+      "sha256": "f3e59fdb970d5e85c5f5c67c43b7912a5bffa7c44c76e5965d686cac6ff0344c"
+    },
+    {
+      "file": "handshake-welcome.json",
+      "mandatory": true,
+      "covers": [
+        "handshake",
+        "welcome",
+        "resume",
+        "limits"
+      ],
+      "sha256": "3b727a518cf55199d7c463f205b3aab382085258e51646b36684c2d4522650f7"
+    },
+    {
+      "file": "epoch.json",
+      "mandatory": true,
+      "covers": [
+        "epoch",
+        "phase"
+      ],
+      "sha256": "a6847bceb9ab60209db8844cdd52956b9e17cca1ee3fd1d6e3b1fb22b1e1ae46"
+    },
+    {
+      "file": "job.json",
+      "mandatory": true,
+      "covers": [
+        "job",
+        "ann",
+        "task",
+        "thresholds",
+        "nonce"
+      ],
+      "sha256": "6c49e6edd0690fa8aa87768ea655223d4b7c0ec6d9973bc450a450c464a3f091"
+    },
+    {
+      "file": "difficulty.json",
+      "mandatory": true,
+      "covers": [
+        "difficulty",
+        "thresholds"
+      ],
+      "sha256": "b1311466998a6ea6d44b8b03b08cdaddd4977c7628815ce4cf3e83042a8129d8"
+    },
+    {
+      "file": "share-verdict.json",
+      "mandatory": true,
+      "covers": [
+        "share",
+        "verdict",
+        "two-stage-verdict"
+      ],
+      "sha256": "8fd2ebd5c7811b4d89697013ff7f6812c2b390fa597ea1e2d8fc64f2637c8369"
+    },
+    {
+      "file": "duplicate.json",
+      "mandatory": true,
+      "covers": [
+        "idempotency",
+        "duplicate",
+        "verdict"
+      ],
+      "sha256": "ca877271ea52bbcac56aa2da9faf0d617534f1e508a9d5faab9fdfd0b8f3094b"
+    },
+    {
+      "file": "stale-job.json",
+      "mandatory": true,
+      "covers": [
+        "stale",
+        "job",
+        "verdict"
+      ],
+      "sha256": "09ff1f0abe9639d0d763e1cb82b70a1b3eb389e0ca53d2063bb3e16af58095b6"
+    },
+    {
+      "file": "error.json",
+      "mandatory": true,
+      "covers": [
+        "error",
+        "invalid-payload"
+      ],
+      "sha256": "c8242137c2d6c5d5a446782edba447488b950aa7ba213afadeb306f3876f0c4b"
+    },
+    {
+      "file": "hashrate.json",
+      "mandatory": false,
+      "covers": [
+        "hashrate",
+        "capability"
+      ],
+      "sha256": "255ab503a5cb5bc58df15db2bff11e6a1ef06e4887ba710be28693539834b79d"
+    },
+    {
+      "file": "credit.json",
+      "mandatory": false,
+      "covers": [
+        "credit",
+        "accounting",
+        "capability"
+      ],
+      "sha256": "3d64d495da8e539c02a226a4882a311871fd2e666a0a312f8de8fbbd844d0b46"
+    },
+    {
+      "file": "stats.json",
+      "mandatory": false,
+      "covers": [
+        "stats",
+        "capability"
+      ],
+      "sha256": "df94f29d98b733211f982e14fbd0f4ff381e24425698571853e8d5aa739ac6c6"
+    },
+    {
+      "file": "job-cancel.json",
+      "mandatory": false,
+      "covers": [
+        "job_cancel",
+        "cancellation"
+      ],
+      "sha256": "81b9eefec24ecf2760418ef6c06bfafb9805e6aab627be8dd6fb34119d2172c1"
+    },
+    {
+      "file": "ping.json",
+      "mandatory": false,
+      "covers": [
+        "ping"
+      ],
+      "sha256": "0400aa5854d66554addc8c7af7f543603c63551fb743d01f6e2f9630eb32645a"
+    },
+    {
+      "file": "pong.json",
+      "mandatory": false,
+      "covers": [
+        "pong"
+      ],
+      "sha256": "4ad3adb616df9d1c0df7f78e110913aa6ea11390634fe4a39953e0b886307f05"
+    },
+    {
+      "file": "close.json",
+      "mandatory": false,
+      "covers": [
+        "close",
+        "draining"
+      ],
+      "sha256": "0f7300f37023e119aa2188a519b66c41f9d8dbea6c85011c057901d5abc79bb7"
+    }
+  ]
+}

@@ -1,0 +1,32 @@
+{
+  "fixture": "epoch",
+  "specVersion": "1.0.0-draft.1",
+  "protocol": "GPP/1",
+  "description": "Epoch 42 in mining phase; jobs and shares are allowed.",
+  "covers": [
+    "epoch",
+    "phase"
+  ],
+  "messages": [
+    {
+      "direction": "pool-to-client",
+      "payloadSchema": "epoch.schema.json",
+      "message": {
+        "v": 1,
+        "type": "epoch",
+        "id": "01KC1C98W00000000000000004",
+        "ts": 1765278000200,
+        "payload": {
+          "epoch": 42,
+          "phase": "mining",
+          "startsAt": 1765277400000,
+          "endsAt": 1765278600000
+        }
+      },
+      "msgpack": {
+        "hex": "85a26964ba30314b4331433938573030303030303030303030303030303034a77061796c6f616484a6656e64734174cf0000019b02cdcb40a565706f63682aa57068617365a66d696e696e67a87374617274734174cf0000019b02bb7bc0a27473cf0000019b02c4a448a474797065a565706f6368a17601",
+        "bytes": 120
+      }
+    }
+  ]
+}

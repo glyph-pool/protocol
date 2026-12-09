@@ -1,0 +1,51 @@
+{
+  "fixture": "handshake-welcome",
+  "specVersion": "1.0.0-draft.1",
+  "protocol": "GPP/1",
+  "description": "Handshake acceptance: negotiated version, granted capabilities, heartbeat, resume token, limits.",
+  "covers": [
+    "handshake",
+    "welcome",
+    "resume",
+    "limits"
+  ],
+  "messages": [
+    {
+      "direction": "pool-to-client",
+      "payloadSchema": "welcome.schema.json",
+      "message": {
+        "v": 1,
+        "type": "welcome",
+        "id": "01KC1C98W00000000000000002",
+        "ts": 1765278000123,
+        "payload": {
+          "sessionId": "01KC1C98W00000000000000003",
+          "protocolVersion": "1.0.0",
+          "capabilities": [
+            "gpp/resume-1",
+            "gpp/two-stage-verdict-1",
+            "gpp/hashrate-1",
+            "gpp/credit-1",
+            "gpp/stats-1"
+          ],
+          "serverTime": 1765278000123,
+          "heartbeat": {
+            "intervalMs": 15000,
+            "timeoutMs": 45000
+          },
+          "resumeToken": "gpp-resume-fixture-0001",
+          "resumed": false,
+          "limits": {
+            "maxFrameBytes": 262144,
+            "maxInflightShares": 8,
+            "shareDeadlineGraceMs": 2000
+          }
+        }
+      },
+      "msgpack": {
+        "hex": "85a26964ba30314b4331433938573030303030303030303030303030303032a77061796c6f616488ac6361706162696c697469657395ac6770702f726573756d652d31b76770702f74776f2d73746167652d766572646963742d31ae6770702f68617368726174652d31ac6770702f6372656469742d31ab6770702f73746174732d31a968656172746265617482aa696e74657276616c4d73cd3a98a974696d656f75744d73cdafc8a66c696d69747383ad6d61784672616d654279746573ce00040000b16d6178496e666c6967687453686172657308b47368617265446561646c696e6547726163654d73cd07d0af70726f746f636f6c56657273696f6ea5312e302e30ab726573756d65546f6b656eb76770702d726573756d652d666978747572652d30303031a7726573756d6564c2aa73657276657254696d65cf0000019b02c4a3fba973657373696f6e4964ba30314b4331433938573030303030303030303030303030303033a27473cf0000019b02c4a3fba474797065a777656c636f6d65a17601",
+        "bytes": 391
+      }
+    }
+  ]
+}

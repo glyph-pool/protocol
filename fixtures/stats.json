@@ -1,0 +1,34 @@
+{
+  "fixture": "stats",
+  "specVersion": "1.0.0-draft.1",
+  "protocol": "GPP/1",
+  "description": "Aggregate pool statistics snapshot; requires gpp/stats-1.",
+  "covers": [
+    "stats",
+    "capability"
+  ],
+  "messages": [
+    {
+      "direction": "pool-to-client",
+      "payloadSchema": "stats.schema.json",
+      "message": {
+        "v": 1,
+        "type": "stats",
+        "id": "01KC1C98W0000000000000000N",
+        "ts": 1765278015000,
+        "payload": {
+          "epoch": 42,
+          "minersOnline": 23,
+          "poolHashrate": "123456789012.3",
+          "sharesAccepted": 10542,
+          "sharesRejected": 31,
+          "updatedAt": 1765278010000
+        }
+      },
+      "msgpack": {
+        "hex": "85a26964ba30314b433143393857303030303030303030303030303030304ea77061796c6f616486a565706f63682aac6d696e6572734f6e6c696e6517ac706f6f6c4861736872617465ae3132333435363738393031322e33ae7368617265734163636570746564cd292eae73686172657352656a65637465641fa9757064617465644174cf0000019b02c4ca90a27473cf0000019b02c4de18a474797065a57374617473a17601",
+        "bytes": 168
+      }
+    }
+  ]
+}

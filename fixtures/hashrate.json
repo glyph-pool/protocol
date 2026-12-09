@@ -1,0 +1,37 @@
+{
+  "fixture": "hashrate",
+  "specVersion": "1.0.0-draft.1",
+  "protocol": "GPP/1",
+  "description": "Hashrate report with aggregate rate and one device; requires gpp/hashrate-1.",
+  "covers": [
+    "hashrate",
+    "capability"
+  ],
+  "messages": [
+    {
+      "direction": "client-to-pool",
+      "payloadSchema": "hashrate.schema.json",
+      "message": {
+        "v": 1,
+        "type": "hashrate",
+        "id": "01KC1C98W0000000000000000J",
+        "ts": 1765278005000,
+        "payload": {
+          "sampledAt": 1765278005000,
+          "windowMs": 10000,
+          "hashesPerSecond": "12345678.9",
+          "devices": [
+            {
+              "id": "gpu0",
+              "hashesPerSecond": "12345678.9"
+            }
+          ]
+        }
+      },
+      "msgpack": {
+        "hex": "85a26964ba30314b433143393857303030303030303030303030303030304aa77061796c6f616484a7646576696365739182af6861736865735065725365636f6e64aa31323334353637382e39a26964a467707530af6861736865735065725365636f6e64aa31323334353637382e39a973616d706c65644174cf0000019b02c4b708a877696e646f774d73cd2710a27473cf0000019b02c4b708a474797065a86861736872617465a17601",
+        "bytes": 172
+      }
+    }
+  ]
+}

@@ -1,0 +1,32 @@
+{
+  "fixture": "close",
+  "specVersion": "1.0.0-draft.1",
+  "protocol": "GPP/1",
+  "description": "Graceful pool draining close with reconnect hint, paired with WebSocket close code 4009.",
+  "covers": [
+    "close",
+    "draining"
+  ],
+  "messages": [
+    {
+      "direction": "pool-to-client",
+      "payloadSchema": "close.schema.json",
+      "message": {
+        "v": 1,
+        "type": "close",
+        "id": "01KC1C98W0000000000000000S",
+        "ts": 1765278040000,
+        "payload": {
+          "code": 4009,
+          "reason": "pool maintenance",
+          "retryable": true,
+          "reconnectAfterMs": 30000
+        }
+      },
+      "msgpack": {
+        "hex": "85a26964ba30314b4331433938573030303030303030303030303030303053a77061796c6f616484a4636f6465cd0fa9a6726561736f6eb0706f6f6c206d61696e74656e616e6365b07265636f6e6e65637441667465724d73cd7530a9726574727961626c65c3a27473cf0000019b02c53fc0a474797065a5636c6f7365a17601",
+        "bytes": 129
+      }
+    }
+  ]
+}
