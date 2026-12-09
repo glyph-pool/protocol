@@ -16,14 +16,23 @@ Initial draft of Glyph Pool Protocol, version 1 (GPP/1).
 - Envelope `{v,type,id,ts,payload}` and message registry: `hello`, `welcome`,
   `epoch`, `job`, `job_cancel`, `difficulty`, `share`, `verdict`, `hashrate`,
   `credit`, `stats`, `ping`, `pong`, `error`, `close`.
-- Jobs identified by ULID with epoch, anchor tick/digest, seed, parent
+- Jobs identified by ULID with epoch, anchor tick/digest, computor identity
+  public key carried in `seed`, parent
   `{tick,index,score,ann bytes}` where `ann` is the canonical 34,816-byte
   provider layout (6,144 packed + 1,024 start trits + 27,648 LUT trits),
-  passed through verbatim as `bin`, plus pool/network thresholds, nonce range,
-  deadline, and content-addressed task descriptor.
-- Shares with UUIDv7 idempotency keys, `(jobId, nonce)` uniqueness, duplicate
-  replay, stale-job and deadline handling, pool re-score via the scorer, and
-  provider-authoritative credit verdicts.
+  passed through verbatim as `bin`, plus pool/network maximum-error thresholds,
+  nonce range, deadline, and content-addressed task descriptor.
+- Shares with UUIDv7 idempotency keys, `(jobId, sha256(solution))` uniqueness,
+  duplicate replay, stale-job and deadline handling, pool re-score via the
+  scorer, and provider-authoritative credit verdicts. For bpp9000,
+  `share.solution` is the full 32-byte Qubic nonce; `share.nonce` is only a
+  uint64 search-index/dedup hint and is never sent to the provider as the
+  nonce.
+- `job.seed` carries the 32-byte computor identity public key; the epoch mining
+  seed is the provider `spectrumDigest` carried in the verified
+  `glyph-task-v1` artifact, not a protocol field. bpp9000 scores are unsigned error
+  counts: lower is better, ranking is ascending, and a share passes when
+  `score <= thresholds.pool`; rejection is `SCORE_ABOVE_THRESHOLD`.
 - Stable typed error code table with retryability, backoff guidance, close
   codes, and provider unavailable/degraded behavior.
 - Security requirements for token handling, replay protection, ANN and

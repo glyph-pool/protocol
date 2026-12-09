@@ -87,7 +87,7 @@ Before claiming GPP/1 conformance:
       [`spec/03-messages.md`](spec/03-messages.md); validate payloads with the
       schemas in [`schemas/`](schemas/).
 - [ ] Generate share IDs as UUIDv7, deduplicate by `shareId` and by
-      `(jobId, nonce)`, and map verdicts and error codes exactly as specified in
+      `(jobId, sha256(solution))`, and map verdicts and error codes exactly as specified in
       [`spec/04-jobs-shares.md`](spec/04-jobs-shares.md) and
       [`spec/05-errors.md`](spec/05-errors.md).
 - [ ] Treat ANN and task artifacts as untrusted content-addressed bytes. ANN

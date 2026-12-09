@@ -78,10 +78,10 @@ security, and browser session security (owned by the web application).
 | Vector | Protection |
 | --- | --- |
 | Replayed `share` after reconnect | `shareId` is a client-generated UUIDv7 and MUST be stable across retransmissions; the pool returns the stored verdict and never re-scores. |
-| Replayed work under a new `shareId` | `(jobId, nonce)` uniqueness; second claim is `SHARE_DUPLICATE`, no credit. |
+| Replayed work under a new `shareId` | `(jobId, sha256(solution))` uniqueness; second claim is `SHARE_DUPLICATE`, no credit. |
 | Replayed `hello` / resume token | Resume token is single-use, bound to user + client identity + session, random ≥ 128 bits, valid ≤ 5 minutes after disconnect; reuse is `RESUME_UNKNOWN`. |
 | Replayed envelope `id` | Not a security boundary. `id` is for tracing only; no dedup or authorization depends on it. |
-| Replayed job/solution across epochs | Job includes epoch, anchor digest, seed, and ULID identity; shares bind to those values. |
+| Replayed job/solution across epochs | Job includes epoch, anchor digest, identity public key (`seed`), and ULID identity; shares bind to those values. |
 | Clock manipulation | Business validity uses the pool receipt clock; `ts` is informational. Clock skew is reported but never trusted for deadline extension beyond the fixed grace window. |
 | Token replay from another host | TLS + token expiry + single active session + account revalidation. This is detection and blast-radius reduction, not prevention of a stolen valid token. |
 
@@ -119,8 +119,8 @@ against the provider's parent.
 ## 5. Share and solution validation
 
 - The pool validates the share payload before touching the scorer: UUIDv7
-  shape, ULID shape, nonce range, solution length (1–65536 bytes), and
-  message size.
+  shape, ULID shape, nonce-hint range, solution length (exactly 32 bytes for
+  bpp9000), and message size.
 - The scorer receives only validated bytes and a bounded job context. It must
   enforce its own time and memory limits; a share cannot be allowed to pin a
   worker indefinitely.

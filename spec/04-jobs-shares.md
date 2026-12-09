@@ -24,21 +24,28 @@ the only party that decides whether a solution is finally credited.
 | Replacement | A new job has a new `jobId`. The old job is retired with `job_cancel` or by an `epoch` transition. |
 | Ordering | The pool sends at most one `job` for a job ID at a time. A miner MUST ignore a job for a `jobId` it has already retired. |
 
-A miner MUST bind work to `(jobId, epoch, anchor.digest, seed, parent, task,
+A miner MUST bind work to `(jobId, epoch, anchor.digest, identity public key in seed, parent, task,
 thresholds, nonce range)`. If any of these differ between two messages with the
 same `jobId`, the miner MUST treat it as a protocol violation, stop work on
 that job, and report `INVALID_PAYLOAD`/`PROTOCOL_VIOLATION` to the pool. The pool
 MUST close a session that sends shares for a malformed job it never issued.
 
-## 3. Epoch, anchor, and seed
+## 3. Epoch, anchor, identity, and mining seed
 
 - `job.epoch` MUST equal the current `epoch.epoch`. Shares for another epoch's
   job are stale.
 - `job.anchor.tick` is the provider anchor tick; `job.anchor.digest` is its
   32-byte digest. The pool MUST NOT substitute a locally computed anchor.
-- `job.seed` is the 32-byte mining seed for that job.
-- A share whose computed solution does not bind to the job's anchor/seed is
-  invalid. The pool re-scores with the exact job inputs; it MUST NOT re-score
+- `job.seed` is the 32-byte computor identity public key used by bpp9000 ant
+  scoring. It is not a random mining seed, and it is not the epoch mining seed;
+  the provider assignment supplies it and the pool passes it through unchanged.
+- The epoch mining seed is the provider's `spectrumDigest` (32 bytes). It is
+  not a GPP/1 job field: it is carried inside the content-addressed
+  `glyph-task-v1` artifact, and the miner or pool extracts it only after
+  verifying `artifactSha256` and `sizeBytes`. The scorer is initialized with
+  both the epoch mining seed and `job.seed`.
+- A share whose computed solution does not bind to the job's anchor/identity
+  public key is invalid. The pool re-scores with the exact job inputs; it MUST NOT re-score
   against a newer anchor.
 - Anchor freshness is enforced by job identity: if the provider advances the
   anchor, the pool cancels the old job and issues a new one. A share received
@@ -102,33 +109,53 @@ Rules:
 7. `topologyHash` and `dataHash` are content addresses for cache keys and
    cross-job reuse. They do not replace `artifactSha256` verification of the
    downloaded bytes.
+8. The `glyph-task-v1` artifact MUST carry the epoch mining seed
+   (`spectrumDigest`, 32 bytes) alongside the task data. It is never inlined in
+   the job and is used only after hash/size verification.
 
 ## 6. Thresholds and difficulty
 
-- `job.thresholds.pool` is the minimum pool score for a share to be accepted
+- A bpp9000 score is an **unsigned error count**: lower is better and ranking
+  is ascending. `score <= threshold` passes; `score > threshold` fails.
+- `job.thresholds.pool` is the maximum error count for a share to be accepted
   for accounting.
-- `job.thresholds.network` is the minimum score for a network solution.
+- `job.thresholds.network` is the maximum error count for a network solution.
 - Both are decimal integer strings > 0, up to 78 digits. They are compared as
   arbitrary-precision unsigned integers, never as floats or JS numbers.
 - `difficulty` updates apply only to jobs issued after `effectiveFrom`. A job's
   thresholds never change mid-job. If the provider changes requirements while
   a job is live, the pool issues a new job.
-- A share scoring below `pool` is rejected with `SCORE_BELOW_THRESHOLD`; it is
+- A share scoring above `pool` is rejected with `SCORE_ABOVE_THRESHOLD`; it is
   never submitted to the provider.
 
-## 7. Nonce rules
+## 7. Search index, full nonce, and dedup
 
-- `job.nonce.min` and `job.nonce.max` are inclusive bounds, encoded as decimal
-  strings in JSON and as `uint64` in MessagePack.
-- A share's `nonce` MUST be within the range. Out of range is
-  `NONCE_OUT_OF_RANGE`; the share is not scored.
-- `(jobId, nonce)` MUST be unique per pool. A second submission of the same
-  nonce under a different `shareId` is rejected as a duplicate and earns no
-  credit.
-- `shareId` is independent of the nonce: the same nonce with the same
-  `shareId` is a retransmission and returns the stored verdict; the same nonce
-  with a new `shareId` is a duplicate work claim.
-- The pool MUST NOT require nonces to be sequential or random; miners may
+bpp9000 has two distinct values that must not be conflated:
+
+- **`share.nonce`** is an unsigned 64-bit **search-index/dedup hint**. It is
+  bounded by `job.nonce.min` and `job.nonce.max`, both decimal uint64 strings.
+  It is never the Qubic nonce, never hashed as the work identity, and MUST NOT
+  be sent to the provider as the full nonce.
+- **`share.solution`** is the **full 32-byte Qubic nonce** for bpp9000:
+  `solution[0]` is the algorithm, `solution[1]` encodes L/mode, `solution[2]`
+  is K, and the rest is the candidate payload. The scorer receives these bytes
+  unchanged, and provider submission uses these bytes as the provider `nonce`;
+  they are never truncated to eight bytes.
+
+Rules:
+
+- A share's `nonce` MUST be within `job.nonce`; out of range is
+  `NONCE_OUT_OF_RANGE` and the share is not scored.
+- `share.solution` MUST be exactly 32 bytes for bpp9000. A different length is
+  `INVALID_PAYLOAD` and the share is not recorded.
+- Work is deduplicated by `(jobId, sha256(solution))`, not by the uint64 hint.
+  The pool MUST persist a unique `(jobId, solution_hash)` constraint. A second
+  `shareId` with the same solution is `SHARE_DUPLICATE` and earns no credit.
+- Two distinct solutions MAY share the same uint64 hint; that is not a
+  duplicate claim and both are processed normally.
+- `shareId` is independent of both values: the same content under the same
+  `shareId` is a retransmission and returns the stored verdict.
+- The pool MUST NOT require hints to be sequential or random; miners may
   partition the range across devices. The pool DOES require that the range is
   respected and that work is not double-claimed.
 
@@ -143,7 +170,7 @@ All times are pool clock.
 | Epoch phase | The epoch must be in `mining` when the share is received. | `JOB_STALE` |
 | Anchor | The job's anchor must match the pool's job record. | `ANCHOR_MISMATCH` |
 | Artifact | The score must be computed from a verified artifact. | `ARTIFACT_HASH_MISMATCH`, `ARTIFACT_MISSING` |
-| Dedup | `shareId` and `(jobId, nonce)` must be new, or the stored verdict is replayed. | duplicate verdict / `SHARE_DUPLICATE` |
+| Dedup | `shareId` and `(jobId, sha256(solution))` must be new, or the stored verdict is replayed. | duplicate verdict / `SHARE_DUPLICATE` |
 
 The grace window exists for network transit and modest clock error. It is not
 a license to mine past the deadline: miners SHOULD stop hashing at
@@ -177,27 +204,30 @@ or a final verdict.
 6. **Currency and deadline** — job must be current, epoch in `mining`, receipt
    within deadline + grace. Failures produce a final `stale` verdict with
    `JOB_STALE` / `JOB_CANCELLED` / `JOB_EXPIRED` / `DEADLINE_PASSED`.
-7. **Bounds and shape** — nonce in range, solution non-empty and ≤ 65536
-   bytes. Failures are `NONCE_OUT_OF_RANGE` / `SHARE_INVALID`.
-8. **Nonce uniqueness** — if `(jobId, nonce)` was already claimed with a
-   different `shareId`, reject with a final `stale` verdict,
+7. **Bounds and shape** — nonce hint in range, solution exactly 32 bytes for
+   bpp9000. Failures are `NONCE_OUT_OF_RANGE` / `INVALID_PAYLOAD`.
+8. **Solution uniqueness** — if `(jobId, sha256(solution))` was already claimed
+   with a different `shareId`, reject with a final `stale` verdict,
    `SHARE_DUPLICATE`.
 9. **Anchor binding** — recompute against the stored job; mismatch is
    `ANCHOR_MISMATCH`.
-10. **Scorer** — submit to the scorer. If it is unavailable, do not record the
-    share; return `SCORER_UNAVAILABLE` (retryable) and let the miner resend the
-    same `shareId`. An unscored share MUST NOT be accepted.
-11. **Pool threshold** — below `thresholds.pool` →
-    `SCORE_BELOW_THRESHOLD`, final rejection.
+10. **Scorer** — submit the job identity public key, epoch mining seed from the
+    verified artifact, and the full 32-byte `solution` to the scorer. If it is
+    unavailable, do not record the share; return `SCORER_UNAVAILABLE`
+    (retryable) and let the miner resend the same `shareId`. An unscored share
+    MUST NOT be accepted.
+11. **Pool threshold** — error count above `thresholds.pool` →
+    `SCORE_ABOVE_THRESHOLD`, final rejection. Equality passes.
 12. **Provisional verdict** — if `gpp/two-stage-verdict-1` is granted and the
     share passes the pool threshold, send `stage: "pool"`, `status:
     "accepted"`, `final: false`, with `score`. The share is now pending
     provider confirmation; its credit is pending, not final.
-13. **Provider submission** — submit the solution through the provider API
-    with an idempotency key derived from `shareId`. The provider may return
-    accepted, rejected, stale, or transient failure. Provider requests MUST be
-    retried according to [`05-errors.md`](05-errors.md), not by asking the
-    miner to resubmit (the share is already recorded).
+13. **Provider submission** — submit the full 32-byte `solution` as the
+    provider nonce with an idempotency key derived from `shareId`. Never send
+    the uint64 hint as the nonce and never truncate the solution. The provider
+    may return accepted, rejected, stale, or transient failure. Provider
+    requests MUST be retried according to [`05-errors.md`](05-errors.md), not
+    by asking the miner to resubmit (the share is already recorded).
 14. **Final verdict** — map the provider decision to a final `verdict` with
     `stage: "provider"`. This fixes credit. If the provider is temporarily
     unavailable, the pool keeps the share non-final and retries; it MUST NOT
@@ -214,10 +244,11 @@ stable across retransmissions, including across reconnects.
 
 | Situation | Pool behavior |
 | --- | --- |
-| Same `shareId`, same `jobId`, same `nonce`, same `solution` | Return the stored verdict with `duplicate: true`; no new scoring, no new credit. |
-| Same `shareId`, different job/nonce/solution | `INVALID_PAYLOAD` (idempotency key reuse with different content); connection stays up. Do not overwrite the stored record. |
-| Different `shareId`, same `(jobId, nonce)` | Final `stale` verdict, `SHARE_DUPLICATE`, `duplicate: false` (it is a different share that claims the same work). |
-| Different `shareId`, different nonce | Normal processing. |
+| Same `shareId`, same `jobId`, same `solution` bytes | Return the stored verdict with `duplicate: true`; no new scoring, no new credit. |
+| Same `shareId`, different job or solution bytes | `INVALID_PAYLOAD` (idempotency key reuse with different content); connection stays up. Do not overwrite the stored record. |
+| Different `shareId`, same `(jobId, sha256(solution))` | Final `stale` verdict, `SHARE_DUPLICATE`, `duplicate: false` (it is a different share that claims the same work). |
+| Different `shareId`, same nonce hint, different solution | Normal processing; the hint is not a work identity. |
+| Different `shareId`, different solution | Normal processing. |
 | Verdict already final, then duplicate share arrives | Replay the final verdict with `duplicate: true`. |
 | Verdict pending, duplicate share arrives | Coalesce: reply when the verdict is final, or re-send the latest provisional verdict if granted. Do not create a second provider submission. |
 
@@ -238,7 +269,7 @@ The pool re-scores every accepted share with the scorer. The pool-stage verdict
 is based solely on its own job record, verified artifacts, and the scorer's
 result:
 
-- below `thresholds.pool` → `rejected` / `SCORE_BELOW_THRESHOLD`, final;
+- above `thresholds.pool` → `rejected` / `SCORE_ABOVE_THRESHOLD`, final;
 - invalid solution → `rejected` / `SHARE_INVALID`, final;
 - stale/deadline/duplicate → `stale` with the matching reason, final;
 - otherwise accepted, provisional (or single final when two-stage is off).
@@ -258,7 +289,7 @@ The provider's answer is authoritative. The pool maps it as follows:
 | Transient failure | no final verdict yet | — | Pending; retry server-side |
 
 A provider rejection overrides a pool acceptance. A provider acceptance with a
-pool score below the pool threshold MUST be treated as a pool bug and
+pool score above the pool threshold MUST be treated as a pool bug and
 investigated: the share was already submitted, so credit follows the provider.
 The protocol exposes both `score` (pool re-score) and `provider.status` so the
 discrepancy is visible.
@@ -293,8 +324,9 @@ Rules:
 - Only provider-final accepted shares grant credit. Duplicate verdicts and
   provisional verdicts never grant credit.
 - `verdict.credit` is the credit for that share; `credit.creditedScore` is the
-  epoch sum; `credit.pendingScore` is the sum of provisional accepted shares not
-  yet final.
+  epoch sum; `credit.pendingScore` is the sum of provider-supplied pending credit
+  for accepted shares not yet final. A pool score is an error count and MUST NOT
+  be summed into credit.
 - Credit is an accounting unit (`unit: "score"`), not Qubic, not a token, and
   not an on-chain balance. Payouts and balances are provider concerns.
 - The pool MUST NOT finalize an accepted share as rejected because of a
@@ -346,10 +378,12 @@ the provider's answer.
 ## 15. Requirements summary
 
 - Pool: one job record per `jobId`, immutable fields, durable dedup by
-  `shareId`, unique `(jobId, nonce)`, scorer re-score for every acceptance,
+  `shareId` and unique `(jobId, sha256(solution))`, full 32-byte solution to the
+  scorer/provider, scorer re-score for every acceptance,
   provider-authoritative final verdict, no fabricated credit.
-- Miner: stable `shareId` per share, nonce range respect, artifact
-  verification, stop at deadline/cancel, deduplicate verdicts, never count
+- Miner: stable `shareId` per share, nonce-hint range respect, full 32-byte
+  Qubic nonce as `solution`, artifact verification (including the epoch
+  `spectrumDigest`), stop at deadline/cancel, deduplicate verdicts, never count
   pending credit as final.
 - Both: never reinterpret a provider decision in the miner, never resubmit a
   decided share under a new id, never let a duplicate double-credit.

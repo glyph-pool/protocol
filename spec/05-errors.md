@@ -66,13 +66,13 @@ NOT claim retryability where the table says terminal.
 | `JOB_EXPIRED` | — | no | Job deadline passed before cancellation. | Stop the job. |
 | `JOB_CANCELLED` | — | no | Job explicitly cancelled. | Stop; follow `job_cancel`. |
 | `DEADLINE_PASSED` | — | no | Share received after `deadline + grace`. | Do not resubmit; tighten scheduling. |
-| `NONCE_OUT_OF_RANGE` | — | no | Nonce outside the job's inclusive range. | Fix nonce partitioning. |
+| `NONCE_OUT_OF_RANGE` | — | no | Search-index hint (`share.nonce`) outside the job's inclusive range. | Fix hint partitioning. |
 | `SHARE_INVALID` | — | no | Solution shape or content invalid; scorer refused. | Fix miner; this share gets no credit. |
-| `SHARE_DUPLICATE` | — | no | A different `shareId` claims an already-used `(jobId, nonce)`. | Stop duplicate work claims. |
+| `SHARE_DUPLICATE` | — | no | A different `shareId` submits an already-used `(jobId, solution)` work claim. | Stop duplicate work claims. |
 | `ANCHOR_MISMATCH` | — | no | Solution does not bind to the job's anchor. | Discard the share; check job inputs. |
 | `ARTIFACT_MISSING` | — | no | Job references an artifact that cannot be fetched/verified by the pool. | Stop the job; wait for a replacement. |
 | `ARTIFACT_HASH_MISMATCH` | — | no | Downloaded artifact failed size/SHA-256 verification. | Discard artifact; do not score from it. |
-| `SCORE_BELOW_THRESHOLD` | — | no | Share score is below `thresholds.pool`. | Expected rejection; keep mining. |
+| `SCORE_ABOVE_THRESHOLD` | — | no | Share error count is above `thresholds.pool`. | Expected rejection; keep mining. |
 | `PROVIDER_REJECTED` | — | no | Provider rejected the solution. | No credit; do not resubmit. |
 | `PROVIDER_STALE` | — | no | Provider reports the solution as stale. | No credit; stop that work. |
 
@@ -147,7 +147,7 @@ Hard rules:
    solely because the provider is unavailable.
 3. The pool MUST NOT credit a share without a provider acceptance.
 4. A miner MUST NOT treat `PROVIDER_UNAVAILABLE`/`PROVIDER_DEGRADED` as a
-   reason to submit shares for a job it no longer has, or to reuse nonces.
+   reason to submit shares for a job it no longer has, or to reuse solutions.
 5. Provider error text, vendor names, hostnames, and credentials MUST NOT be
    forwarded in `error.message` or `details`.
 
@@ -192,8 +192,8 @@ When multiple problems apply, the pool reports the first in this order:
 5. idempotency (`shareId` replay or idempotency-key misuse);
 6. job existence;
 7. currency and deadline;
-8. bounds and shape (nonce range, solution size);
-9. nonce uniqueness (`(jobId, nonce)`);
+8. bounds and shape (nonce-hint range, solution length);
+9. solution uniqueness (`(jobId, sha256(solution))`);
 10. scorer result;
 11. provider result.
 

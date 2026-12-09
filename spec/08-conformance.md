@@ -67,9 +67,9 @@ same JSON (if it claims a canonical encoder), and satisfy the assertion.
 | `handshake-hello.json` | `hello` | Version, client identity, capabilities, auth, and optional resume are parsed; a missing or empty bearer is rejected `AUTH_REQUIRED`. |
 | `handshake-welcome.json` | `welcome` | Session ID, negotiated version, granted capabilities, heartbeat, resume token, resumed flag, and limits are accepted; a miner disables features not granted. |
 | `epoch.json` | `epoch` | Phase parsing; `closed`/`closing` accept no shares. |
-| `job.json` | `job` | ULID job ID, epoch, anchor, seed, 34,816-byte parent ANN (6,144 packed + 1,024 start + 27,648 LUT trits; base64 in JSON, `bin` on the wire), task descriptor, thresholds, nonce range, and algorithm parse; ANN is not hex and not truncated. |
+| `job.json` | `job` | ULID job ID, epoch, anchor, 32-byte identity public key in `seed`, 34,816-byte parent ANN (6,144 packed + 1,024 start + 27,648 LUT trits; base64 in JSON, `bin` on the wire), task descriptor, maximum-error thresholds, nonce range, and algorithm parse; ANN is not hex and not truncated. |
 | `difficulty.json` | `difficulty` | Thresholds apply only to subsequent jobs; an issued job is unchanged. |
-| `share-verdict.json` | `share`, `verdict`, `verdict` | The share is parsed; pool verdict is `stage: "pool"`, `final: false`, has a score; provider verdict is final, accepted, and carries credit. |
+| `share-verdict.json` | `share`, `verdict`, `verdict` | The 32-byte full Qubic nonce is in `solution`, the uint64 hint in `nonce`; pool verdict is `stage: "pool"`, `final: false`, has a score that is `<= job.thresholds.pool`; provider verdict is final, accepted, and carries credit. |
 | `duplicate.json` | `share`, `verdict` | Same `shareId` is retransmitted with a new envelope `id`; the returned verdict has `duplicate: true`, the same status/credit, and no double credit. |
 | `stale-job.json` | `share`, `verdict` | A share for a retired job gets a final `stale` verdict with `reasonCode: "JOB_STALE"`, no score, no credit. |
 | `error.json` | `error` | `INVALID_PAYLOAD` is non-fatal, has `retryable: false`, references the offending envelope id, and carries only flat scalar `details`. |
@@ -142,10 +142,12 @@ Then drive a local implementation:
    job. The pool must reject a share before `welcome`.
 3. **Share** — feed `share`; expect a verdict. With two-stage granted, expect a
    provisional pool acceptance then a provider final. Without it, expect
-   exactly one final verdict.
+   exactly one final verdict. A score equal to `thresholds.pool` is accepted; a
+   score above it is a final `SCORE_ABOVE_THRESHOLD` rejection.
 4. **Duplicate** — feed the same `shareId` again (new envelope id); expect
    `duplicate: true` and unchanged credit. Feed a different `shareId` with the
-   same `(jobId, nonce)`; expect a final stale verdict (`SHARE_DUPLICATE`).
+   same `(jobId, solution)`; expect a final stale verdict (`SHARE_DUPLICATE`).
+   A different solution with the same uint64 `nonce` hint is normal work.
 5. **Stale** — feed a share for a cancelled/retired job; expect a final stale
    verdict, no score, no credit.
 6. **Error** — feed an invalid payload; expect `INVALID_PAYLOAD`, a `ref` to the
@@ -180,7 +182,9 @@ fixtures invites accidental use:
 | Second `hello` on one connection | `PROTOCOL_VIOLATION`, close `4004`. |
 | Reused `shareId` with different content | `INVALID_PAYLOAD`; stored record unchanged. |
 | Share after deadline + grace | Final stale verdict, `DEADLINE_PASSED`. |
-| Share for `(jobId, nonce)` already used | Final stale verdict, `SHARE_DUPLICATE`. |
+| Share for `(jobId, solution)` already used | Final stale verdict, `SHARE_DUPLICATE`. |
+| Solution not exactly 32 bytes for bpp9000 | `INVALID_PAYLOAD`; share is not recorded. |
+| Score above `thresholds.pool` | Final rejected verdict, `SCORE_ABOVE_THRESHOLD`, no credit. |
 
 ## 7. Interoperability matrix
 
@@ -203,8 +207,11 @@ Run each cell with the fixture suite and a live harness.
 - Provider behavior and mapping (Level D). Requires a sandbox or recorded
   provider transcripts, plus assertions that no credit is fabricated during an
   outage.
-- Scorer numerical correctness. Fixtures assert that a score exists and is a
-  decimal; the scorer's algorithm has its own conformance suite.
+- Scorer numerical correctness. Fixtures assert that a score exists, is a
+  decimal, and any accepted vector satisfies `score <= thresholds.pool`; the
+  scorer's algorithm has its own conformance suite. The fixture solution is
+  the 32-byte full Qubic nonce; provider submission of that nonce is not
+  observable from the wire.
 - Rate-limit exact thresholds; only the behavior (typed error, retryability,
   eventual close) is normative.
 - TLS, DNS, CDN, and artifact hosting availability.

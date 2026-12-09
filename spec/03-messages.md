@@ -227,11 +227,11 @@ or threshold means a new `jobId`. See
 | `issuedAt` | timestamp | yes | — | Pool issue time. |
 | `deadline` | timestamp | yes | > `issuedAt` | Last valid submission time (plus grace). |
 | `anchor` | map | yes | `tick` uint64, `digest` bytes32 | Anchor tick and digest. |
-| `seed` | bytes32 | yes | exactly 32 bytes | Mining seed for this job. |
+| `seed` | bytes32 | yes | exactly 32 bytes | Computor identity public key for bpp9000 ant scoring (not a random mining seed). |
 | `parent` | map | yes | see below | Parent ANN input. |
 | `task` | map | yes | see below | Content-addressed task descriptor. |
-| `thresholds` | map | yes | `pool`, `network` decimals > 0 | Score thresholds. |
-| `nonce` | map | yes | `min` ≤ `max`, decimal uint64 strings | Allowed nonce range, inclusive. |
+| `thresholds` | map | yes | `pool`, `network` decimals > 0 | Maximum acceptable error counts (lower score is better). |
+| `nonce` | map | yes | `min` ≤ `max`, decimal uint64 strings | Allowed uint64 search-index hint range, inclusive; not the Qubic nonce. |
 | `algorithm` | map | yes | `id` = `"bpp9000"`, `version` string | Scoring algorithm identity. |
 
 `parent`: `tick` (uint64), `index` (uint32), `score` (decimal), `ann` (bytes,
@@ -245,6 +245,12 @@ other runtime.
 URL, ≤ 2048 bytes), `artifactSha256` (bytes32), `sizeBytes` (uint64, > 0).
 Task bytes are fetched out of band and verified; they are never inlined in the
 job.
+
+For bpp9000, the verified `glyph-task-v1` artifact also carries the epoch
+mining seed (`spectrumDigest`, 32 bytes). It is not a job field: the miner or
+pool extracts it only after verifying `artifactSha256` and `sizeBytes`, and
+initializes the scorer with both that epoch seed and `job.seed` (the computor
+identity public key).
 
 Example (fixture `job`). The `ann` value is shown as a placeholder solely to
 keep this example readable; the normative fixture carries all 34,816 bytes, and
@@ -265,7 +271,7 @@ the wire carries them as MessagePack `bin`. Do not copy the placeholder.
       "tick": 19876543,
       "digest": "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8="
     },
-    "seed": "ERERERERERERERERERERERERERERERERERERERERERE=",
+    "seed": "YHWo4MZqc/OFh2rogbyUcj7drpqn9j93u0FJ1QgKUbo=",
     "parent": {
       "tick": 19876542,
       "index": 3,
@@ -323,8 +329,8 @@ job's `thresholds` remain authoritative until that job ends.
 
 | Field | Type | Required | Constraints | Meaning |
 | --- | --- | --- | --- | --- |
-| `pool` | decimal | yes | > 0 | Pool share threshold. |
-| `network` | decimal | yes | > 0 | Network solution threshold. |
+| `pool` | decimal | yes | > 0 | Maximum pool error count for new jobs. |
+| `network` | decimal | yes | > 0 | Maximum network error count for new jobs. |
 | `effectiveFrom` | timestamp | yes | — | Pool time from which new jobs use these thresholds. |
 
 Example (fixture `difficulty`):
@@ -345,17 +351,23 @@ Example (fixture `difficulty`):
 
 ## 10. `share` (M→P)
 
-Submits a candidate solution. `shareId` is the idempotency key; `(jobId,
-nonce)` must be unique per pool. Semantics are in
-[`04-jobs-shares.md`](04-jobs-shares.md).
+Submits a candidate solution. `shareId` is the idempotency key; the pool
+deduplicates `(jobId, sha256(solution))`, never the uint64 hint. Semantics are
+in [`04-jobs-shares.md`](04-jobs-shares.md).
 
 | Field | Type | Required | Constraints | Meaning |
 | --- | --- | --- | --- | --- |
 | `shareId` | UUIDv7 | yes | canonical lowercase | Client-generated idempotency key. |
 | `jobId` | ULID | yes | must be a job this session received | Target job. |
-| `nonce` | decimal uint64 | yes | within `job.nonce` range | Nonce used. |
-| `solution` | bytes | yes | 1–65536 bytes | Candidate solution. |
+| `nonce` | decimal uint64 | yes | within `job.nonce` range | Search-index/dedup hint; never the full Qubic nonce. |
+| `solution` | bytes | yes | exactly 32 bytes for bpp9000 | Full Qubic nonce; the scorer receives these bytes. |
 | `hashrate` | map | no | `hashesPerSecond` decimal-fraction | Local hashrate at submission. |
+
+For bpp9000 (the only algorithm in v1), `solution` is the complete 32-byte
+Qubic nonce: byte 0 is the algorithm, byte 1 encodes L/mode, byte 2 is K, and
+the remaining bytes are the candidate payload. The pool MUST forward all 32
+bytes to the scorer and to provider submission as the provider nonce; it MUST
+NOT truncate them to the `share.nonce` hint.
 
 Example (fixture `share-verdict`):
 
@@ -390,7 +402,7 @@ verdict.
 | `final` | boolean | yes | — | No further verdict is expected for this share. |
 | `duplicate` | boolean | yes | — | This reuses a previously decided `shareId`. |
 | `reasonCode` | string | no | error-code registry | Required when `status` ≠ `accepted`. |
-| `score` | decimal | no | Required when `status` = `accepted` | Pool's re-scored value. |
+| `score` | decimal | no | Required when `status` = `accepted` | Pool re-score: an unsigned bpp9000 error count (lower is better). |
 | `credit` | decimal | no | Only when `stage` = `provider` and `status` = `accepted` | Credit points awarded. |
 | `provider` | map | no | `status`, optional `reference` | Provider decision snapshot. |
 
@@ -425,7 +437,7 @@ Example, provisional (fixture `share-verdict`, second message):
     "stage": "pool",
     "final": false,
     "duplicate": false,
-    "score": "98765432109876543210"
+    "score": "1000000000000"
   }
 }
 ```
@@ -444,7 +456,7 @@ Example, final (fixture `share-verdict`, third message):
     "stage": "provider",
     "final": true,
     "duplicate": false,
-    "score": "98765432109876543210",
+    "score": "1000000000000",
     "credit": "1000",
     "provider": { "status": "accepted", "reference": "pvd-7f3c9a1" }
   }
@@ -495,7 +507,7 @@ not a promise of payout; the provider remains authoritative for payouts.
 | `epoch` | integer | yes | `uint64` | Epoch accounted. |
 | `acceptedShares` | integer | yes | `uint64` | Final-accepted shares this epoch. |
 | `creditedScore` | decimal | yes | — | Sum of credit granted this epoch. |
-| `pendingScore` | decimal | yes | — | Accepted-but-not-final credit. |
+| `pendingScore` | decimal | yes | — | Provider-supplied credit for accepted shares not yet final. A pool score is an error count and is never summed into credit. |
 | `unit` | string | yes | exactly `"score"` | Accounting unit. |
 
 `credit` is a snapshot, not a delta. The latest snapshot for an epoch replaces
@@ -619,7 +631,7 @@ Example (fixture `error`):
   "ts": 1765278021000,
   "payload": {
     "code": "INVALID_PAYLOAD",
-    "message": "share.solution must be non-empty",
+    "message": "share.solution must be the full 32-byte Qubic nonce",
     "retryable": false,
     "ref": "01KC1C98W0000000000000000D",
     "details": { "field": "payload.solution" }

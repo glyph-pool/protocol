@@ -127,7 +127,7 @@ fixes the operational gaps:
 | --- | --- |
 | Hex-encoded binary blobs, ambiguous endianness | MessagePack `bin`; hashes and the fixed-length ANN are raw bytes with schema-declared lengths. |
 | No version negotiation; silent field drift | `hello.protocolVersion` (semver), `welcome.protocolVersion`, capability intersection. |
-| Resent shares double-count or vanish on reconnect | UUIDv7 `shareId` idempotency plus `(jobId, nonce)` uniqueness; verdict replay. |
+| Resent shares double-count or vanish on reconnect | UUIDv7 `shareId` idempotency plus `(jobId, sha256(solution))` uniqueness; verdict replay. |
 | No resume; every disconnect loses in-flight work | Opaque single-use resume token; server replays a bounded recent-verdict window and current state. |
 | Unstructured errors, no retry policy | Stable error codes with `retryable` and `retryAfterMs`; close-code registry. |
 | No flow control; miners flood a struggling pool | `maxInflightShares`, `BACKPRESSURE`, per-session rate limits. |
@@ -142,7 +142,10 @@ fixes the operational gaps:
 - **Job** — one unit of work with a ULID identity, anchor, parent, task
   descriptor, thresholds, nonce range, and deadline.
 - **Share** — a miner's candidate solution for a job, identified by a UUIDv7
-  idempotency key.
+  idempotency key. `solution` is the full 32-byte Qubic nonce for bpp9000;
+  `nonce` is only a uint64 search-index/dedup hint.
+- **Epoch mining seed** — the provider `spectrumDigest`, carried in the verified
+  `glyph-task-v1` artifact, not in a GPP/1 job field.
 - **Verdict** — the pool's and/or provider's decision on a share.
 - **ANN** — the provider's 34,816-byte parent payload (6,144 packed bytes,
   1,024 start trits, 27,648 LUT trits), transported verbatim as MessagePack

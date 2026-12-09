@@ -46,7 +46,7 @@
         "thresholds",
         "nonce"
       ],
-      "sha256": "6c49e6edd0690fa8aa87768ea655223d4b7c0ec6d9973bc450a450c464a3f091"
+      "sha256": "849c8ce4db031ebd04a8c110fd91d468212d652624dd662b3ed518ca0273c14a"
     },
     {
       "file": "difficulty.json",
@@ -65,7 +65,7 @@
         "verdict",
         "two-stage-verdict"
       ],
-      "sha256": "8fd2ebd5c7811b4d89697013ff7f6812c2b390fa597ea1e2d8fc64f2637c8369"
+      "sha256": "4e47f0b5c906519dd1e967c957bf35d0a14b8810f73fd0ebcb1d0ce5b28df797"
     },
     {
       "file": "duplicate.json",
@@ -75,7 +75,7 @@
         "duplicate",
         "verdict"
       ],
-      "sha256": "ca877271ea52bbcac56aa2da9faf0d617534f1e508a9d5faab9fdfd0b8f3094b"
+      "sha256": "b84c6294d54ad0b2078f89144df39159934e36244b19e84f67933f9e45660afa"
     },
     {
       "file": "stale-job.json",
@@ -94,7 +94,7 @@
         "error",
         "invalid-payload"
       ],
-      "sha256": "c8242137c2d6c5d5a446782edba447488b950aa7ba213afadeb306f3876f0c4b"
+      "sha256": "27dfa46d8befd11ac31b08c598d62417a625bf4860932de9a3a69c8345ab90fc"
     },
     {
       "file": "hashrate.json",

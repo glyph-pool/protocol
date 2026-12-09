@@ -35,7 +35,7 @@
     "score": {
       "type": "string",
       "pattern": "^(0|[1-9][0-9]{0,77})$",
-      "description": "Pool re-score. Required when status is accepted."
+      "description": "Pool re-score: an unsigned bpp9000 error count (lower is better). Required when status is accepted."
     },
     "credit": {
       "type": "string",

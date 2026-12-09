@@ -120,7 +120,7 @@ Per-type limits are lower and are checked after decoding the envelope header:
 | `close` | 1024 | Code, reason, retry hint. |
 
 Implementations MUST also enforce schema-level bounds (for example
-`share.solution` ≤ 65536 bytes, `parent.ann` exactly 34,816 bytes, capability
+`share.solution` exactly 32 bytes for bpp9000, `parent.ann` exactly 34,816 bytes, capability
 list ≤ 32 entries) before processing.
 
 ## 5. Liveness: ping, pong, idle timeout

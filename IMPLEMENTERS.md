@@ -112,12 +112,17 @@ DISCONNECTED
 - Persist or retain enough state to resend the exact same `(shareId, jobId,
   nonce, solution)` after a reconnect. If you cannot resend the exact solution,
   do not resend; wait for the verdict or let the deadline expire.
-- Partition `job.nonce` across GPUs/devices. Never reuse `(jobId, nonce)` for a
-  different share.
+- `share.nonce` is only a uint64 search-index hint; `share.solution` is the
+  full 32-byte Qubic nonce for bpp9000. Partition the hint range across
+  GPUs/devices. Never reuse `(jobId, solution)` for a different share; distinct
+  solutions may share a hint.
 - Stop at `job.deadline`. Do not mine into the grace window; it is a transit
   tolerance, not extra time.
 - Verify the artifact before scoring: HTTPS, `sizeBytes`, SHA-256. Never score
-  from a partially downloaded or mismatched artifact.
+  from a partially downloaded or mismatched artifact. The verified
+  `glyph-task-v1` artifact also supplies the epoch mining seed
+  (`spectrumDigest`); initialize the scorer with it and with `job.seed` (the
+  identity public key).
 - Do not count a provisional verdict as credit. Show it as pending.
 - Deduplicate verdicts by `(shareId, stage, final)`. A final verdict replaces a
   provisional one and is idempotent on replay.
@@ -218,10 +223,12 @@ artifact URLs. Do not log raw frames in production.
   order determines whether a share is recorded and whether a retry is safe.
 - Durable dedup:
   - primary key `shareId` → stored verdict/provisional/score/credit/state;
-  - unique key `(sessionId or accountId, jobId, nonce)` → first claimant;
+  - unique key `(sessionId or accountId, jobId, sha256(solution))` → first
+    claimant; the uint64 hint is not the work identity;
   - retention at least `deadline + grace + 10 min`, preferably epoch-wide.
 - A duplicate `shareId` returns the stored verdict; a new `shareId` on the same
-  nonce gets `SHARE_DUPLICATE`. Never re-score a duplicate.
+  `(jobId, solution)` gets `SHARE_DUPLICATE`. Never re-score a duplicate. The
+  same uint64 hint with a different solution is normal work.
 - Enforce `maxInflightShares`, share rate limits, and connection admission at
   the edge and in the pool.
 - Do not accept a share you cannot persist. Do not emit a verdict you did not
@@ -282,7 +289,7 @@ artifact URLs. Do not log raw frames in production.
 - [ ] Sends valid `welcome`, limits within ranges, version ≤ client's minor.
 - [ ] Only issues provider-confirmed jobs; cancels on anchor/epoch changes.
 - [ ] Enforces frame sizes and MessagePack profile; closes correctly.
-- [ ] Durable `shareId` dedup and `(jobId, nonce)` uniqueness.
+- [ ] Durable `shareId` dedup and `(jobId, sha256(solution))` uniqueness.
 - [ ] Re-scores with the scorer; no acceptance without a score.
 - [ ] Provider-final verdicts only; no fabricated credit during outages.
 - [ ] Correct two-stage behavior when granted, single final otherwise.

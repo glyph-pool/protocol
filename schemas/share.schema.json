@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://pool.glyphq.org/protocol/schemas/v1/share.schema.json",
   "title": "GPP/1 share payload",
-  "description": "A candidate solution. shareId is the idempotency key; (jobId, nonce) must be unique. See spec/04-jobs-shares.md.",
+  "description": "A candidate solution. shareId is the idempotency key; dedup is (jobId, sha256(solution)), not the uint64 nonce hint. See spec/04-jobs-shares.md.",
   "type": "object",
   "required": ["shareId", "jobId", "nonce", "solution"],
   "additionalProperties": false,
@@ -19,14 +19,14 @@
     "nonce": {
       "type": "string",
       "pattern": "^(0|[1-9][0-9]{0,19})$",
-      "description": "uint64 nonce as a decimal string in JSON, within job.nonce bounds."
+      "description": "uint64 search-index/dedup hint, within job.nonce bounds; never the full Qubic nonce."
     },
     "solution": {
       "type": "string",
-      "pattern": "^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$",
-      "minLength": 4,
-      "maxLength": 87384,
-      "description": "1-65536 bytes of solution, base64 in JSON and bin on the wire."
+      "pattern": "^[A-Za-z0-9+/]{43}=$",
+      "minLength": 44,
+      "maxLength": 44,
+      "description": "Full 32-byte Qubic nonce for bpp9000, base64 in JSON and bin on the wire; the scorer and provider receive these bytes unchanged."
     },
     "hashrate": {
       "type": "object",
