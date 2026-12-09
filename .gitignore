@@ -1,0 +1,23 @@
+# Operating system noise
+.DS_Store
+Thumbs.db
+
+# Editors
+.idea/
+.vscode/
+*.swp
+*.swo
+
+# Local scratch and generated validation output
+*.tmp
+*.log
+build/
+dist/
+coverage/
+node_modules/
+
+# Keep intended protocol artifacts, never local secret files
+*.pem
+*.key
+.env
+.env.*
