@@ -37,6 +37,12 @@
       "pattern": "^(0|[1-9][0-9]{0,77})$",
       "description": "Pool re-score: an unsigned bpp9000 error count (lower is better). Required when status is accepted."
     },
+    "shift": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 168,
+      "description": "Child shift from the pool re-score. Acceptance uses it with the score; a shift above 0 clears the frame-0 threshold."
+    },
     "credit": {
       "type": "string",
       "pattern": "^(0|[1-9][0-9]{0,77})$",

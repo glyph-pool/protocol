@@ -72,9 +72,14 @@ NOT claim retryability where the table says terminal.
 | `ANCHOR_MISMATCH` | — | no | Solution does not bind to the job's anchor. | Discard the share; check job inputs. |
 | `ARTIFACT_MISSING` | — | no | Job references an artifact that cannot be fetched/verified by the pool. | Stop the job; wait for a replacement. |
 | `ARTIFACT_HASH_MISMATCH` | — | no | Downloaded artifact failed size/SHA-256 verification. | Discard artifact; do not score from it. |
-| `SCORE_ABOVE_THRESHOLD` | — | no | Share error count is above `thresholds.pool`. | Expected rejection; keep mining. |
+| `SCORE_ABOVE_THRESHOLD` | — | no | A shift-0 share's error count is above `thresholds.pool` (the frame-0 floor). | Expected rejection; keep mining. |
+| `SHIFT_UNAVAILABLE` | — | no | The scorer did not report a child shift. | No submission; fix the scorer. |
+| `SHIFT_ABOVE_LIMIT` | — | no | Child shift exceeds the anchor's task-data shift limit. | Stop that branch; wait for a higher limit. |
+| `PARENT_RATING_UNAVAILABLE` | — | no | The parent could not be re-rated on the child's task data. | Fail closed; never submit on the recorded parent score. |
+| `PARENT_NOT_BEATEN` | — | no | Child does not strictly beat its parent on the same task data. | No submission; work a better branch. |
 | `PROVIDER_REJECTED` | — | no | Provider rejected the solution. | No credit; do not resubmit. |
 | `PROVIDER_STALE` | — | no | Provider reports the solution as stale. | No credit; stop that work. |
+| `PROVIDER_UNCOMMITTED` | — | no | Provider accepted a solution that never acquired an on-chain commit within the reconciliation window. | No credit; final history is not rewritten if it commits later. |
 
 ### 2.3 Provider and server health
 

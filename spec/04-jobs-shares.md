@@ -53,9 +53,22 @@ MUST close a session that sends shares for a malformed job it never issued.
   in practice this is only possible after a job has been cancelled, so the
   verdict is usually `stale`.
 
-## 4. Parent ANN
+## 4. Parent, shift, and parent ANN
 
-`job.parent` carries `tick`, `index`, `score`, and `ann` bytes.
+`job.parent` carries `tick`, `index`, `score`, `shift`, and `ann` bytes.
+
+- `parent.shift` is the parent's achieved shift. New jobs always carry it.
+  A legacy job that omits it is decoded as shift `0`; the virtual root always
+  has shift `0`. A child inherits the parent's shift, never decreases it, and
+  its shift MUST NOT exceed the anchor's task-data shift limit.
+- `parent.tick`/`parent.index` are the absolute provider tree reference
+  `(selfTick, selfSolutionIndexInTick)`. The only root reference is
+  `(0, 4294967295)`; any other tick-0 index is not a root and will fail parent
+  lookup.
+- The parent MUST belong to the job identity and the current epoch, and both
+  its recorded score and shift are used for ranking only after the pool has
+  re-rated the parent on the child's task data. A recorded parent score alone
+  is never sufficient for local acceptance.
 
 - `ann` is the canonical provider parent layout and is **exactly 34,816
   bytes** in production: 6,144 bytes of packed data (`1024 × 3 × 2`), 1,024
@@ -68,8 +81,9 @@ MUST close a session that sends shares for a malformed job it never issued.
 - The pool MUST compare the job's `parent.ann` bytes and length with provider
   parent data before issuing the job. It MUST reject a mismatched or
   non-34,816-byte ANN rather than repairing, regenerating, or truncating it.
-- `parent.tick`/`parent.index`/`parent.score` identify the parent used for
-  scoring. A miner does not validate them; it passes them to the scorer.
+- `parent.tick`/`parent.index`/`parent.score`/`parent.shift` identify the
+  parent used for scoring. A miner does not validate them; it passes them to
+  the scorer, which re-rates the parent on the same task frames.
 - Conformance fixtures declare `metadata.annBytes: 34816` and carry the full
   vector. A smaller fixture would have to be a separately declared truncated
   vector and MUST NOT be used as a production job; none is shipped in v1.
@@ -115,8 +129,14 @@ Rules:
 
 ## 6. Thresholds and difficulty
 
-- A bpp9000 score is an **unsigned error count**: lower is better and ranking
-  is ascending. `score <= threshold` passes; `score > threshold` fails.
+- A bpp9000 score is an **unsigned error count**: lower is better. Ranking is
+  higher shift first, then lower error.
+- The frame-0 floor is `shift > 0 || score <= threshold`. A shifted child with
+  an error above the threshold is still acceptable; a shift-0 child must be at
+  or below the threshold. `score <= threshold` alone is not the acceptance rule.
+- A non-root child MUST strictly beat its parent **re-rated on the child's task
+  data**: higher shift wins, and at equal shift lower error wins. If the pool
+  cannot obtain that parent rating, it MUST fail closed and MUST NOT submit.
 - `job.thresholds.pool` is the maximum error count for a share to be accepted
   for accounting.
 - `job.thresholds.network` is the maximum error count for a network solution.
@@ -125,8 +145,10 @@ Rules:
 - `difficulty` updates apply only to jobs issued after `effectiveFrom`. A job's
   thresholds never change mid-job. If the provider changes requirements while
   a job is live, the pool issues a new job.
-- A share scoring above `pool` is rejected with `SCORE_ABOVE_THRESHOLD`; it is
-  never submitted to the provider.
+- A shift-0 share scoring above `pool` is rejected with
+  `SCORE_ABOVE_THRESHOLD`; it is never submitted to the provider. A child above
+  the anchor shift limit is `SHIFT_ABOVE_LIMIT`; a child that does not beat its
+  parent is `PARENT_NOT_BEATEN`.
 
 ## 7. Search index, full nonce, and dedup
 

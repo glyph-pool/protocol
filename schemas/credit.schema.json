@@ -26,6 +26,11 @@
       "pattern": "^(0|[1-9][0-9]{0,77})$",
       "description": "Provisional accepted score not yet provider-final."
     },
+    "creditedShift": {
+      "type": "integer",
+      "minimum": 0,
+      "description": "Sum of shifts on final credited shares this epoch; present when non-zero."
+    },
     "unit": {
       "type": "string",
       "const": "score"

@@ -205,13 +205,25 @@ artifact URLs. Do not log raw frames in production.
 ### 5.2 Job projection
 
 - Build jobs only from provider-confirmed state: tenant/status, assignment,
-  anchor tick/digest, parent ANN, task data, thresholds.
+  anchor tick/digest, parent `(tick,index,shift)` and ANN, task data, thresholds.
+- Page the identity tree to the frontier before choosing a parent. Prefer a
+  parent that can still advance the frame (`parent.shift < taskData.shiftLimit`)
+  and rank by higher shift, then lower error. Use the virtual root only to
+  bootstrap an empty tree or as an explicit exploration decision.
+- Set `parent.shift` on every new job. Reject a parent whose shift exceeds the
+  anchor shift limit or whose ANN is unavailable, the wrong length, or bound to
+  a different tick/index/epoch.
 - Never compute an anchor from a Qubic node; there is no node access.
 - Use provider SSE with `Last-Event-ID` resume for context/phase/events. Use
   `ETag`/`If-None-Match` for context fetches and treat `304` as unchanged. Poll
   assignments every 30 seconds as a backstop. Deduplicate provider event IDs.
-- Cancel and replace jobs when the epoch, anchor, assignment, or thresholds
-  change. Never mutate an issued job.
+- Cancel and replace jobs when the epoch, anchor, assignment, parent, or
+  thresholds change. Never mutate an issued job.
+- Accept a share only when it clears the frame-0 floor
+  (`shift > 0 || error <= threshold`), its shift is within the task limit, and a
+  non-root child strictly beats its parent re-rated on the child's task data. If
+  that parent rating is unavailable, fail closed instead of using the recorded
+  parent score.
 - Convert provider values to protocol decimals and bytes exactly once, at the
   projection boundary. Do not leak provider field names into GPP/1.
 - Publish artifacts to R2/CDN with immutable content-addressed keys. Never put

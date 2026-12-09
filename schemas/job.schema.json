@@ -75,6 +75,12 @@
           "type": "string",
           "pattern": "^(0|[1-9][0-9]{0,77})$"
         },
+        "shift": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 168,
+          "description": "Parent's achieved shift. New jobs always set it; absent on a legacy/root job means 0. A child may not decrease shift and its shift may not exceed the anchor's task-data shift limit."
+        },
         "ann": {
           "type": "string",
           "pattern": "^[A-Za-z0-9+/]{46422}==$",

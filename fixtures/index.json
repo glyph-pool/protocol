@@ -46,7 +46,7 @@
         "thresholds",
         "nonce"
       ],
-      "sha256": "849c8ce4db031ebd04a8c110fd91d468212d652624dd662b3ed518ca0273c14a"
+      "sha256": "13dae8d67a33bd7f8f2631772ce98c17a8dac76400b92d9df197f796a70eec2f"
     },
     {
       "file": "difficulty.json",
