@@ -1,0 +1,42 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://pool.glyphq.org/protocol/schemas/v1/stats.schema.json",
+  "title": "GPP/1 stats payload",
+  "description": "Aggregate pool statistics for dashboards. Not authoritative for accounting. Requires gpp/stats-1.",
+  "type": "object",
+  "required": [
+    "epoch",
+    "minersOnline",
+    "poolHashrate",
+    "sharesAccepted",
+    "sharesRejected",
+    "updatedAt"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "epoch": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "minersOnline": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "poolHashrate": {
+      "type": "string",
+      "pattern": "^(0|[1-9][0-9]{0,19})(\\.[0-9]{1,6})?$"
+    },
+    "sharesAccepted": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "sharesRejected": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "updatedAt": {
+      "type": "integer",
+      "minimum": 0
+    }
+  }
+}

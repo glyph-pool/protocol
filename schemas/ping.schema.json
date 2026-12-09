@@ -1,0 +1,16 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://pool.glyphq.org/protocol/schemas/v1/ping.schema.json",
+  "title": "GPP/1 ping payload",
+  "description": "Application-level RTT probe. Either side may send it; the peer answers with pong and the same nonce.",
+  "type": "object",
+  "required": ["nonce"],
+  "additionalProperties": false,
+  "properties": {
+    "nonce": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 18446744073709551615
+    }
+  }
+}

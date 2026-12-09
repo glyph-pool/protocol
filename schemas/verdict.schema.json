@@ -1,0 +1,89 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://pool.glyphq.org/protocol/schemas/v1/verdict.schema.json",
+  "title": "GPP/1 verdict payload",
+  "description": "Decision for one shareId. A provisional pool verdict has final=false; a final provider verdict is authoritative for credit. See spec/04-jobs-shares.md.",
+  "type": "object",
+  "required": ["shareId", "status", "stage", "final", "duplicate"],
+  "additionalProperties": false,
+  "properties": {
+    "shareId": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
+    },
+    "status": {
+      "type": "string",
+      "enum": ["accepted", "rejected", "stale"]
+    },
+    "stage": {
+      "type": "string",
+      "enum": ["pool", "provider"]
+    },
+    "final": {
+      "type": "boolean",
+      "description": "True when no further verdict is expected for this share."
+    },
+    "duplicate": {
+      "type": "boolean",
+      "description": "True when this replays a stored outcome; never grants additional credit."
+    },
+    "reasonCode": {
+      "type": "string",
+      "pattern": "^[A-Z][A-Z0-9_]{2,63}$",
+      "description": "Required when status is rejected or stale. Value comes from the error-code registry."
+    },
+    "score": {
+      "type": "string",
+      "pattern": "^(0|[1-9][0-9]{0,77})$",
+      "description": "Pool re-score. Required when status is accepted."
+    },
+    "credit": {
+      "type": "string",
+      "pattern": "^(0|[1-9][0-9]{0,77})$",
+      "description": "Credit awarded by the provider for this share. Only on provider-stage accepted verdicts."
+    },
+    "provider": {
+      "type": "object",
+      "required": ["status"],
+      "additionalProperties": false,
+      "properties": {
+        "status": {
+          "type": "string",
+          "enum": ["accepted", "rejected", "stale"]
+        },
+        "reference": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "description": "Opaque provider reference for support correlation."
+        }
+      }
+    }
+  },
+  "allOf": [
+    {
+      "if": {
+        "properties": { "status": { "enum": ["rejected", "stale"] } },
+        "required": ["status"]
+      },
+      "then": { "required": ["reasonCode"] }
+    },
+    {
+      "if": {
+        "properties": { "status": { "const": "accepted" } },
+        "required": ["status"]
+      },
+      "then": { "required": ["score"] }
+    },
+    {
+      "if": {
+        "properties": {
+          "stage": { "const": "provider" },
+          "status": { "const": "accepted" }
+        },
+        "required": ["stage", "status"]
+      },
+      "then": { "required": ["credit"] }
+    }
+  ]
+}

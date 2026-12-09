@@ -1,0 +1,170 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://pool.glyphq.org/protocol/schemas/v1/job.schema.json",
+  "title": "GPP/1 job payload",
+  "description": "One immutable work assignment. ANN and task bytes are binary; task data is fetched out of band and verified. See spec/04-jobs-shares.md.",
+  "type": "object",
+  "required": [
+    "jobId",
+    "epoch",
+    "issuedAt",
+    "deadline",
+    "anchor",
+    "seed",
+    "parent",
+    "task",
+    "thresholds",
+    "nonce",
+    "algorithm"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "jobId": {
+      "type": "string",
+      "pattern": "^[0-9A-HJKMNP-TV-Z]{26}$"
+    },
+    "epoch": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "issuedAt": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "deadline": {
+      "type": "integer",
+      "minimum": 0,
+      "description": "Last valid submission time, pool clock; must be greater than issuedAt (cross-field constraint)."
+    },
+    "anchor": {
+      "type": "object",
+      "required": ["tick", "digest"],
+      "additionalProperties": false,
+      "properties": {
+        "tick": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "digest": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9+/]{43}=$",
+          "description": "32-byte anchor digest, base64 in JSON and bin on the wire."
+        }
+      }
+    },
+    "seed": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9+/]{43}=$",
+      "description": "32-byte mining seed."
+    },
+    "parent": {
+      "type": "object",
+      "required": ["tick", "index", "score", "ann"],
+      "additionalProperties": false,
+      "properties": {
+        "tick": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "index": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 4294967295
+        },
+        "score": {
+          "type": "string",
+          "pattern": "^(0|[1-9][0-9]{0,77})$"
+        },
+        "ann": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9+/]{46422}==$",
+          "minLength": 46424,
+          "maxLength": 46424,
+          "description": "Parent ANN, exactly 34,816 bytes (46,424 base64 characters in JSON). Never hex, never truncated, never repacked. Test vectors declare the same length via metadata.annBytes."
+        }
+      }
+    },
+    "task": {
+      "type": "object",
+      "required": [
+        "topologyHash",
+        "dataHash",
+        "artifactUrl",
+        "artifactSha256",
+        "sizeBytes"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "topologyHash": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9+/]{43}=$"
+        },
+        "dataHash": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9+/]{43}=$"
+        },
+        "artifactUrl": {
+          "type": "string",
+          "pattern": "^https://[^\\s]+$",
+          "maxLength": 2048,
+          "description": "HTTPS artifact URL. No credentials or long-lived signatures."
+        },
+        "artifactSha256": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9+/]{43}=$"
+        },
+        "sizeBytes": {
+          "type": "integer",
+          "minimum": 1
+        }
+      }
+    },
+    "thresholds": {
+      "type": "object",
+      "required": ["pool", "network"],
+      "additionalProperties": false,
+      "properties": {
+        "pool": {
+          "type": "string",
+          "pattern": "^[1-9][0-9]{0,77}$"
+        },
+        "network": {
+          "type": "string",
+          "pattern": "^[1-9][0-9]{0,77}$"
+        }
+      }
+    },
+    "nonce": {
+      "type": "object",
+      "required": ["min", "max"],
+      "additionalProperties": false,
+      "properties": {
+        "min": {
+          "type": "string",
+          "pattern": "^(0|[1-9][0-9]{0,19})$",
+          "description": "Inclusive lower bound, uint64 as a decimal string in JSON."
+        },
+        "max": {
+          "type": "string",
+          "pattern": "^(0|[1-9][0-9]{0,19})$",
+          "description": "Inclusive upper bound, uint64 as a decimal string in JSON; must be >= min."
+        }
+      }
+    },
+    "algorithm": {
+      "type": "object",
+      "required": ["id", "version"],
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "type": "string",
+          "const": "bpp9000"
+        },
+        "version": {
+          "type": "string",
+          "pattern": "^[0-9A-Za-z][0-9A-Za-z.+-]{0,31}$"
+        }
+      }
+    }
+  }
+}

@@ -1,0 +1,24 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://pool.glyphq.org/protocol/schemas/v1/job-cancel.schema.json",
+  "title": "GPP/1 job_cancel payload",
+  "description": "Retires a job. See spec/04-jobs-shares.md.",
+  "type": "object",
+  "required": ["jobId", "reason"],
+  "additionalProperties": false,
+  "properties": {
+    "jobId": {
+      "type": "string",
+      "pattern": "^[0-9A-HJKMNP-TV-Z]{26}$"
+    },
+    "reason": {
+      "type": "string",
+      "enum": ["replaced", "expired", "epoch_closed", "draining"]
+    },
+    "replacementJobId": {
+      "type": "string",
+      "pattern": "^[0-9A-HJKMNP-TV-Z]{26}$",
+      "description": "Present when reason is replaced."
+    }
+  }
+}

@@ -1,0 +1,95 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://pool.glyphq.org/protocol/schemas/v1/welcome.schema.json",
+  "title": "GPP/1 welcome payload",
+  "description": "Successful handshake response. Exactly one per connection. See spec/02-handshake.md.",
+  "type": "object",
+  "required": [
+    "sessionId",
+    "protocolVersion",
+    "capabilities",
+    "serverTime",
+    "heartbeat",
+    "resumed",
+    "limits"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "sessionId": {
+      "type": "string",
+      "pattern": "^[0-9A-HJKMNP-TV-Z]{26}$",
+      "description": "Server session identity; stable across resume."
+    },
+    "protocolVersion": {
+      "type": "string",
+      "pattern": "^(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)$",
+      "maxLength": 32,
+      "description": "Negotiated stable version, 1.<min minor>.0."
+    },
+    "capabilities": {
+      "type": "array",
+      "maxItems": 32,
+      "uniqueItems": true,
+      "items": {
+        "type": "string",
+        "pattern": "^gpp/[a-z0-9]+(-[a-z0-9]+)*$",
+        "maxLength": 64
+      },
+      "description": "Granted subset of the requested capabilities."
+    },
+    "serverTime": {
+      "type": "integer",
+      "minimum": 0,
+      "description": "Pool clock at welcome emission, unix milliseconds."
+    },
+    "heartbeat": {
+      "type": "object",
+      "required": ["intervalMs", "timeoutMs"],
+      "additionalProperties": false,
+      "properties": {
+        "intervalMs": {
+          "type": "integer",
+          "minimum": 5000,
+          "maximum": 60000
+        },
+        "timeoutMs": {
+          "type": "integer",
+          "minimum": 10000,
+          "maximum": 180000,
+          "description": "Must be at least 2 x intervalMs; cross-field constraint checked by implementations."
+        }
+      }
+    },
+    "resumeToken": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 512,
+      "description": "Single-use resume token, present iff gpp/resume-1 was granted."
+    },
+    "resumed": {
+      "type": "boolean",
+      "description": "True when this connection resumed a previous session."
+    },
+    "limits": {
+      "type": "object",
+      "required": ["maxFrameBytes", "maxInflightShares", "shareDeadlineGraceMs"],
+      "additionalProperties": false,
+      "properties": {
+        "maxFrameBytes": {
+          "type": "integer",
+          "const": 262144
+        },
+        "maxInflightShares": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 64
+        },
+        "shareDeadlineGraceMs": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 30000
+        }
+      }
+    }
+  }
+}

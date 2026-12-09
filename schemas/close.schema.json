@@ -1,0 +1,32 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://pool.glyphq.org/protocol/schemas/v1/close.schema.json",
+  "title": "GPP/1 close payload",
+  "description": "Graceful close intent, followed by a WebSocket Close frame with the same code. See spec/01-transport.md and spec/05-errors.md.",
+  "type": "object",
+  "required": ["code", "reason", "retryable"],
+  "additionalProperties": false,
+  "properties": {
+    "code": {
+      "type": "integer",
+      "enum": [
+        1000, 1001, 1003, 1009, 1013,
+        4000, 4001, 4002, 4003, 4004, 4005, 4006,
+        4007, 4008, 4009, 4010, 4011, 4012
+      ]
+    },
+    "reason": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 256
+    },
+    "retryable": {
+      "type": "boolean"
+    },
+    "reconnectAfterMs": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 3600000
+    }
+  }
+}

@@ -1,0 +1,31 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://pool.glyphq.org/protocol/schemas/v1/epoch.schema.json",
+  "title": "GPP/1 epoch payload",
+  "description": "Normalized epoch state projected from the provider. See spec/03-messages.md.",
+  "type": "object",
+  "required": ["epoch", "phase", "startsAt", "endsAt"],
+  "additionalProperties": false,
+  "properties": {
+    "epoch": {
+      "type": "integer",
+      "minimum": 0,
+      "description": "Provider epoch number."
+    },
+    "phase": {
+      "type": "string",
+      "enum": ["open", "mining", "closing", "closed"],
+      "description": "open: no job yet; mining: jobs and shares; closing: no new shares; closed: settled."
+    },
+    "startsAt": {
+      "type": "integer",
+      "minimum": 0,
+      "description": "Epoch start, pool clock, unix milliseconds."
+    },
+    "endsAt": {
+      "type": "integer",
+      "minimum": 0,
+      "description": "Epoch end, pool clock, unix milliseconds; must be greater than startsAt (cross-field constraint)."
+    }
+  }
+}

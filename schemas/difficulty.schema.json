@@ -1,0 +1,24 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://pool.glyphq.org/protocol/schemas/v1/difficulty.schema.json",
+  "title": "GPP/1 difficulty payload",
+  "description": "Thresholds for jobs issued after effectiveFrom. Does not mutate an issued job.",
+  "type": "object",
+  "required": ["pool", "network", "effectiveFrom"],
+  "additionalProperties": false,
+  "properties": {
+    "pool": {
+      "type": "string",
+      "pattern": "^[1-9][0-9]{0,77}$"
+    },
+    "network": {
+      "type": "string",
+      "pattern": "^[1-9][0-9]{0,77}$"
+    },
+    "effectiveFrom": {
+      "type": "integer",
+      "minimum": 0,
+      "description": "Pool clock, unix milliseconds."
+    }
+  }
+}

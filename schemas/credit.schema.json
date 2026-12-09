@@ -1,0 +1,34 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://pool.glyphq.org/protocol/schemas/v1/credit.schema.json",
+  "title": "GPP/1 credit payload",
+  "description": "Epoch credit snapshot. Credit is a pool accounting unit (unit=score), not an on-chain balance or payout promise. Requires gpp/credit-1.",
+  "type": "object",
+  "required": ["epoch", "acceptedShares", "creditedScore", "pendingScore", "unit"],
+  "additionalProperties": false,
+  "properties": {
+    "epoch": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "acceptedShares": {
+      "type": "integer",
+      "minimum": 0,
+      "description": "Final-accepted shares this epoch."
+    },
+    "creditedScore": {
+      "type": "string",
+      "pattern": "^(0|[1-9][0-9]{0,77})$",
+      "description": "Sum of final credit granted this epoch."
+    },
+    "pendingScore": {
+      "type": "string",
+      "pattern": "^(0|[1-9][0-9]{0,77})$",
+      "description": "Provisional accepted score not yet provider-final."
+    },
+    "unit": {
+      "type": "string",
+      "const": "score"
+    }
+  }
+}

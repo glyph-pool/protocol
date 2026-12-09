@@ -1,0 +1,21 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://pool.glyphq.org/protocol/schemas/v1/pong.schema.json",
+  "title": "GPP/1 pong payload",
+  "description": "Reply to ping. Carries the same nonce and the pool clock.",
+  "type": "object",
+  "required": ["nonce"],
+  "additionalProperties": false,
+  "properties": {
+    "nonce": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 18446744073709551615
+    },
+    "serverTime": {
+      "type": "integer",
+      "minimum": 0,
+      "description": "Pool clock, unix milliseconds."
+    }
+  }
+}

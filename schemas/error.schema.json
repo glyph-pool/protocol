@@ -1,0 +1,47 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://pool.glyphq.org/protocol/schemas/v1/error.schema.json",
+  "title": "GPP/1 error payload",
+  "description": "Typed error. Fatal handshake errors are paired with close. code is an open registry; clients must tolerate unknown codes. See spec/05-errors.md.",
+  "type": "object",
+  "required": ["code", "message", "retryable"],
+  "additionalProperties": false,
+  "properties": {
+    "code": {
+      "type": "string",
+      "pattern": "^[A-Z][A-Z0-9_]{2,63}$",
+      "description": "Stable machine code. Never branch on message."
+    },
+    "message": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 512,
+      "description": "Human-readable and unstable. Must not contain secrets or provider details."
+    },
+    "retryable": {
+      "type": "boolean"
+    },
+    "ref": {
+      "type": "string",
+      "pattern": "^[0-9A-HJKMNP-TV-Z]{26}$",
+      "description": "Envelope id of the offending message, when applicable."
+    },
+    "retryAfterMs": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 3600000
+    },
+    "details": {
+      "type": "object",
+      "maxProperties": 16,
+      "additionalProperties": {
+        "oneOf": [
+          { "type": "string", "maxLength": 256 },
+          { "type": "number" },
+          { "type": "boolean" }
+        ]
+      },
+      "description": "Flat scalar context. No tokens, ANN, solution bytes, or signed URLs."
+    }
+  }
+}

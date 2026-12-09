@@ -1,0 +1,43 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://pool.glyphq.org/protocol/schemas/v1/share.schema.json",
+  "title": "GPP/1 share payload",
+  "description": "A candidate solution. shareId is the idempotency key; (jobId, nonce) must be unique. See spec/04-jobs-shares.md.",
+  "type": "object",
+  "required": ["shareId", "jobId", "nonce", "solution"],
+  "additionalProperties": false,
+  "properties": {
+    "shareId": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$",
+      "description": "Exact canonical lowercase UUIDv7 generated at share creation; stable across retransmissions."
+    },
+    "jobId": {
+      "type": "string",
+      "pattern": "^[0-9A-HJKMNP-TV-Z]{26}$"
+    },
+    "nonce": {
+      "type": "string",
+      "pattern": "^(0|[1-9][0-9]{0,19})$",
+      "description": "uint64 nonce as a decimal string in JSON, within job.nonce bounds."
+    },
+    "solution": {
+      "type": "string",
+      "pattern": "^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$",
+      "minLength": 4,
+      "maxLength": 87384,
+      "description": "1-65536 bytes of solution, base64 in JSON and bin on the wire."
+    },
+    "hashrate": {
+      "type": "object",
+      "required": ["hashesPerSecond"],
+      "additionalProperties": false,
+      "properties": {
+        "hashesPerSecond": {
+          "type": "string",
+          "pattern": "^(0|[1-9][0-9]{0,19})(\\.[0-9]{1,6})?$"
+        }
+      }
+    }
+  }
+}

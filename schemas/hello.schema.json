@@ -1,0 +1,77 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://pool.glyphq.org/protocol/schemas/v1/hello.schema.json",
+  "title": "GPP/1 hello payload",
+  "description": "First client message on a connection. See spec/02-handshake.md.",
+  "type": "object",
+  "required": ["protocolVersion", "client", "capabilities", "auth"],
+  "additionalProperties": false,
+  "properties": {
+    "protocolVersion": {
+      "type": "string",
+      "pattern": "^(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)(-[0-9A-Za-z.-]+)?(\\+[0-9A-Za-z.-]+)?$",
+      "maxLength": 32,
+      "description": "Miner's GPP/1 version. Major must match the pool; prerelease versions are rejected in stable deployments."
+    },
+    "client": {
+      "type": "object",
+      "required": ["name", "version", "platform"],
+      "additionalProperties": false,
+      "properties": {
+        "name": {
+          "type": "string",
+          "pattern": "^[a-z0-9][a-z0-9._-]{0,63}$"
+        },
+        "version": {
+          "type": "string",
+          "pattern": "^[0-9A-Za-z][0-9A-Za-z.+-]{0,31}$"
+        },
+        "platform": {
+          "type": "string",
+          "enum": ["linux", "macos", "windows", "other"]
+        },
+        "arch": {
+          "type": "string",
+          "enum": ["x86_64", "aarch64", "other"]
+        }
+      }
+    },
+    "capabilities": {
+      "type": "array",
+      "maxItems": 32,
+      "uniqueItems": true,
+      "items": {
+        "type": "string",
+        "pattern": "^gpp/[a-z0-9]+(-[a-z0-9]+)*$",
+        "maxLength": 64
+      },
+      "description": "Optional capabilities the miner understands and requests. Unknown identifiers are ignored by the pool."
+    },
+    "auth": {
+      "type": "object",
+      "required": ["bearer"],
+      "additionalProperties": false,
+      "properties": {
+        "bearer": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 4096,
+          "description": "better-auth bearer token. Never log."
+        }
+      }
+    },
+    "resume": {
+      "type": "object",
+      "required": ["token"],
+      "additionalProperties": false,
+      "properties": {
+        "token": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 512,
+          "description": "Opaque single-use resume token from a previous welcome. Only if gpp/resume-1 was granted."
+        }
+      }
+    }
+  }
+}
