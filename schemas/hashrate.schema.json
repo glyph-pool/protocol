@@ -45,6 +45,71 @@
           "hashesPerSecond": {
             "type": "string",
             "pattern": "^(0|[1-9][0-9]{0,19})(\\.[0-9]{1,6})?$"
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "cpu",
+              "gpu"
+            ],
+            "description": "Device class."
+          },
+          "model": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128,
+            "description": "Human-readable hardware model."
+          },
+          "utilizationPercent": {
+            "type": "string",
+            "pattern": "^(0|[1-9][0-9]{0,19})(\\.[0-9]{1,6})?$",
+            "description": "Utilization in percent, 0-100. GPP/1 forbids floats, so fractional metrics travel as decimal-fraction strings."
+          },
+          "temperatureC": {
+            "type": "string",
+            "pattern": "^(0|[1-9][0-9]{0,19})(\\.[0-9]{1,6})?$",
+            "description": "Temperature in Celsius, as a decimal-fraction string."
+          },
+          "powerW": {
+            "type": "string",
+            "pattern": "^(0|[1-9][0-9]{0,19})(\\.[0-9]{1,6})?$",
+            "description": "Power draw in watts, as a decimal-fraction string."
+          },
+          "fanPercent": {
+            "type": "string",
+            "pattern": "^(0|[1-9][0-9]{0,19})(\\.[0-9]{1,6})?$",
+            "description": "Fan speed in percent, 0-100, as a decimal-fraction string."
+          },
+          "fanRpm": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 4294967295
+          },
+          "coreClockMhz": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 4294967295
+          },
+          "memoryClockMhz": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 4294967295
+          },
+          "memoryUsedMb": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 4294967295
+          },
+          "memoryTotalMb": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 4294967295
+          },
+          "threads": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 4294967295,
+            "description": "Logical CPU threads on a cpu device."
           }
         }
       }
@@ -113,6 +178,82 @@
       "minLength": 1,
       "maxLength": 256,
       "description": "Bounded operator-facing error message."
+    },
+    "details": {
+      "type": "object",
+      "description": "Advisory miner diagnostics. Every field is optional; a miner omits what it cannot observe rather than sending a fabricated zero. Floats are forbidden, so rttMs travels as a decimal-fraction string.",
+      "additionalProperties": false,
+      "properties": {
+        "algorithm": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "description": "Active algorithm, `<id>/<version>`."
+        },
+        "endpoint": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256,
+          "description": "Public GPP endpoint the miner is connected to. Never a credential."
+        },
+        "uptimeSeconds": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "attempts": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Nonces attempted since the worker started."
+        },
+        "candidates": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Candidates the local scorer produced."
+        },
+        "bestScore": {
+          "type": "string",
+          "pattern": "^(0|[1-9][0-9]{0,77})$",
+          "description": "Best local candidate score; lower is better."
+        },
+        "shares": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "inflight": { "type": "integer", "minimum": 0 },
+            "queued": { "type": "integer", "minimum": 0 },
+            "stale": { "type": "integer", "minimum": 0 },
+            "duplicates": { "type": "integer", "minimum": 0 },
+            "providerPending": { "type": "integer", "minimum": 0 }
+          }
+        },
+        "jobDeadline": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Deadline of the active job, unix milliseconds."
+        },
+        "phase": {
+          "type": "string",
+          "enum": [
+            "open",
+            "mining",
+            "closing",
+            "closed"
+          ]
+        },
+        "poolThreshold": {
+          "type": "string",
+          "pattern": "^(0|[1-9][0-9]{0,77})$"
+        },
+        "networkThreshold": {
+          "type": "string",
+          "pattern": "^(0|[1-9][0-9]{0,77})$"
+        },
+        "rttMs": {
+          "type": "string",
+          "pattern": "^(0|[1-9][0-9]{0,19})(\\.[0-9]{1,6})?$",
+          "description": "Round-trip latency in milliseconds, as a decimal-fraction string."
+        }
+      }
     }
   }
 }

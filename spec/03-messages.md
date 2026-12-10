@@ -498,9 +498,57 @@ Example, final (fixture `share-verdict`, third message):
 | `state` | string | no | `running`, `idle`, or `error` | Worker state at the sample. |
 | `errorCode` | string | no | 1–64 bytes | Stable error code when `state` is `error`. |
 | `errorMessage` | string | no | 1–256 bytes | Bounded operator-facing error text. |
+| `details` | object | no | see below | Advisory miner diagnostics. |
+
+Details entry: every field is optional and a miner MUST omit a field it cannot
+observe rather than sending a fabricated zero. `bestScore` and the thresholds
+are decimal strings; `rttMs` is a decimal-fraction string because GPP/1 forbids
+floats. `endpoint` is the public GPP endpoint, never a credential.
+
+| Field | Type | Constraints | Meaning |
+| --- | --- | --- | --- |
+| `algorithm` | string | 1–128 bytes | Active algorithm as `<id>/<version>`. |
+| `endpoint` | string | 1–256 bytes | Connected public GPP endpoint. |
+| `uptimeSeconds` | integer | ≥ 0 | Connected session uptime. |
+| `attempts` | integer | ≥ 0 | Nonces attempted by the worker. |
+| `candidates` | integer | ≥ 0 | Candidates produced by the local scorer. |
+| `bestScore` | decimal string | n/a | Best local candidate score; lower is better. |
+| `shares` | object | optional counters | Per-stage share counters. |
+| `jobDeadline` | timestamp | n/a | Deadline of the active job. |
+| `phase` | string | `open`, `mining`, `closing`, or `closed` | Epoch phase at the sample. |
+| `poolThreshold` | decimal string | n/a | Job pool threshold. |
+| `networkThreshold` | decimal string | n/a | Job network threshold. |
+| `rttMs` | decimal-fraction string | ≥ 0 | Round-trip latency in milliseconds. |
+
+The nested `shares` object holds optional non-negative integers `inflight`,
+`queued`, `stale`, `duplicates`, and `providerPending`.
 
 Device entry: `id` (string, 1–64 bytes, unique within the array),
-`hashesPerSecond` (decimal-fraction).
+`hashesPerSecond` (decimal-fraction), plus these optional hardware metrics.
+GPP/1 forbids floats, so fractional metrics travel as decimal-fraction
+strings; integer metrics are integers. A miner MUST omit a metric it cannot
+measure rather than sending `0` or splitting an aggregate rate it did not
+measure per device.
+
+| Field | Type | Constraints | Meaning |
+| --- | --- | --- | --- |
+| `kind` | string | `cpu` or `gpu` | Device class. |
+| `model` | string | 1–128 bytes | Hardware model name. |
+| `utilizationPercent` | decimal-fraction string | 0–100 | Device utilization. |
+| `temperatureC` | decimal-fraction string | ≥ 0 | Temperature in Celsius. |
+| `powerW` | decimal-fraction string | ≥ 0 | Power draw in watts. |
+| `fanPercent` | decimal-fraction string | 0–100 | Fan speed in percent. |
+| `fanRpm` | integer | ≥ 0 | Fan speed in revolutions per minute. |
+| `coreClockMhz` | integer | ≥ 0 | Core/SM clock in MHz. |
+| `memoryClockMhz` | integer | ≥ 0 | Memory clock in MHz. |
+| `memoryUsedMb` | integer | ≥ 0 | Memory in use, MiB. |
+| `memoryTotalMb` | integer | ≥ 0 | Installed memory, MiB. |
+| `threads` | integer | ≥ 0 | Logical CPU threads (`cpu` devices). |
+
+Miners SHOULD report one `cpu` entry plus one entry per NVIDIA GPU. A CPU-only
+miner puts the measured aggregate on the `cpu` entry. A GPU miner puts it on
+`gpu0` only when exactly one GPU is present; with several GPUs each entry stays
+`0.0` and the aggregate remains in the payload's `hashesPerSecond`.
 
 Hashrate is advisory telemetry. It never affects share validity or credit. The
 pool MAY aggregate it and MAY drop reports under load.
