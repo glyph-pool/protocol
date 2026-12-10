@@ -491,6 +491,10 @@ Example, final (fixture `share-verdict`, third message):
 | `windowMs` | integer | yes | 1000–3600000 | Window length. |
 | `hashesPerSecond` | decimal-fraction | yes | n/a | Aggregate rate. |
 | `devices` | array | no | ≤ 16 entries | Per-device breakdown. |
+| `backend` | string | no | `cpu`, `gpu`, or `auto` | Selected scoring backend. |
+| `threads` | integer | no | 1–256 | CPU scoring threads. |
+| `jobId` | string | no | 1–128 bytes | Current job, when assigned. |
+| `shares` | object | no | submitted/accepted/rejected integers ≥ 0 | Miner-side share counters. |
 
 Device entry: `id` (string, 1–64 bytes, unique within the array),
 `hashesPerSecond` (decimal-fraction).

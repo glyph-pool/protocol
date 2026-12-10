@@ -4,7 +4,11 @@
   "title": "GPP/1 hashrate payload",
   "description": "Advisory hashrate telemetry. Never affects share validity or credit. Requires gpp/hashrate-1.",
   "type": "object",
-  "required": ["sampledAt", "windowMs", "hashesPerSecond"],
+  "required": [
+    "sampledAt",
+    "windowMs",
+    "hashesPerSecond"
+  ],
   "additionalProperties": false,
   "properties": {
     "sampledAt": {
@@ -26,7 +30,10 @@
       "maxItems": 16,
       "items": {
         "type": "object",
-        "required": ["id", "hashesPerSecond"],
+        "required": [
+          "id",
+          "hashesPerSecond"
+        ],
         "additionalProperties": false,
         "properties": {
           "id": {
@@ -39,6 +46,50 @@
             "type": "string",
             "pattern": "^(0|[1-9][0-9]{0,19})(\\.[0-9]{1,6})?$"
           }
+        }
+      }
+    },
+    "backend": {
+      "type": "string",
+      "enum": [
+        "cpu",
+        "gpu",
+        "auto"
+      ],
+      "description": "Scoring backend selected by the miner."
+    },
+    "threads": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 256,
+      "description": "CPU scoring threads."
+    },
+    "jobId": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 128,
+      "description": "Current job identifier, if one is assigned."
+    },
+    "shares": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "submitted",
+        "accepted",
+        "rejected"
+      ],
+      "properties": {
+        "submitted": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "accepted": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "rejected": {
+          "type": "integer",
+          "minimum": 0
         }
       }
     }
