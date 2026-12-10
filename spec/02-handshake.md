@@ -84,6 +84,7 @@ Sent by the miner as the first message on every connection.
 | `client` | object | yes | see below | Miner identity for telemetry and support. |
 | `capabilities` | string[] | yes | ≤ 32 entries, unique, ≤ 64 bytes each, `^gpp/[a-z0-9]+(-[a-z0-9]+)*$` | Optional capabilities the miner understands and wants. |
 | `auth` | object | yes | `{ "rigToken": string }`, 1–4096 bytes | Secret rig credential created in the dashboard. |
+| `lane` | integer | no | 0–31 | GPU index for one lease per GPU. Omit for one rig-level lease across all GPUs. Each GPU may hold at most one lane; CPU rigs never send it. |
 | `accountingMode` | string enum | no | `solo` or `pplns` | Requested accounting mode for this rig. |
 | `resume` | object | no | `{ "token": string }`, 1–512 bytes | Resume token from a previous `welcome`. Only if `gpp/resume-1` was granted. |
 

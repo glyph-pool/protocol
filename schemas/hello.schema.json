@@ -4,7 +4,12 @@
   "title": "GPP/1 hello payload",
   "description": "First client message on a connection. See spec/02-handshake.md.",
   "type": "object",
-  "required": ["protocolVersion", "client", "capabilities", "auth"],
+  "required": [
+    "protocolVersion",
+    "client",
+    "capabilities",
+    "auth"
+  ],
   "additionalProperties": false,
   "properties": {
     "protocolVersion": {
@@ -15,7 +20,11 @@
     },
     "client": {
       "type": "object",
-      "required": ["name", "version", "platform"],
+      "required": [
+        "name",
+        "version",
+        "platform"
+      ],
       "additionalProperties": false,
       "properties": {
         "name": {
@@ -28,11 +37,20 @@
         },
         "platform": {
           "type": "string",
-          "enum": ["linux", "macos", "windows", "other"]
+          "enum": [
+            "linux",
+            "macos",
+            "windows",
+            "other"
+          ]
         },
         "arch": {
           "type": "string",
-          "enum": ["x86_64", "aarch64", "other"]
+          "enum": [
+            "x86_64",
+            "aarch64",
+            "other"
+          ]
         }
       }
     },
@@ -49,7 +67,9 @@
     },
     "auth": {
       "type": "object",
-      "required": ["rigToken"],
+      "required": [
+        "rigToken"
+      ],
       "additionalProperties": false,
       "properties": {
         "rigToken": {
@@ -62,12 +82,17 @@
     },
     "accountingMode": {
       "type": "string",
-      "enum": ["solo", "pplns"],
+      "enum": [
+        "solo",
+        "pplns"
+      ],
       "description": "Requested accounting mode for the authenticated rig. Only written for the credential's own rig before welcome; absent keeps the pool's current effective mode."
     },
     "resume": {
       "type": "object",
-      "required": ["token"],
+      "required": [
+        "token"
+      ],
       "additionalProperties": false,
       "properties": {
         "token": {
@@ -77,6 +102,12 @@
           "description": "Opaque single-use resume token from a previous welcome. Only if gpp/resume-1 was granted."
         }
       }
+    },
+    "lane": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 31,
+      "description": "Optional lane index for multi-lease GPU rigs. Omitted means lane 0."
     }
   }
 }
