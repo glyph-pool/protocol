@@ -10,18 +10,24 @@ protocols leave underspecified: binary ANN transport, explicit version and
 capability negotiation, idempotent share submission, credit and backpressure
 signalling, session resume, typed errors, and content-addressed task artifacts.
 
-## Status: scaffold
+## Status: specification-only draft; implemented by the pool and miner
 
-This repository contains **no runtime code**. It is the single source of truth
-for the wire protocol:
+This repository contains **no runtime library** and publishes no package. It is the single source of
+truth for the wire protocol, and the current `1.0.0-draft.1` release is implemented by the pool's
+GPP/1 gateway and the miner's GPP/1 client. Per
+[`spec/07-versioning.md`](spec/07-versioning.md), a draft may still change incompatibly and must not
+be used as a production `1.0.0` contract.
+
+The repository contains:
 
 - normative prose specifications in [`spec/`](spec/),
 - machine-readable JSON Schema (2020-12) in [`schemas/`](schemas/),
-- byte-exact conformance vectors in [`fixtures/`](fixtures/).
+- byte-exact conformance vectors in [`fixtures/`](fixtures/),
+- a dependency-free validation script in [`scripts/`](scripts/).
 
-There is **no npm package, no `package.json`, and no shared library**. Pool,
-miner, scorer, and web implement the protocol from these documents and vendor
-or regenerate the schemas locally. See [`IMPLEMENTERS.md`](IMPLEMENTERS.md).
+There is **no npm package, no `package.json`, and no shared library**. The pool and miner implement
+the protocol from these documents and vendor or regenerate the schemas locally; the scorer and web
+do not speak GPP/1. See [`IMPLEMENTERS.md`](IMPLEMENTERS.md).
 
 ## Why a spec repository instead of a package
 
@@ -56,7 +62,8 @@ protocol/
 │   ├── 07-versioning.md      semver, negotiation, additive fields, deprecation
 │   └── 08-conformance.md     mandatory vectors, self-test, interop matrix
 ├── schemas/                  JSON Schema 2020-12, one file per message payload
-└── fixtures/                 conformance vectors and canonical MessagePack hex
+├── fixtures/                 conformance vectors and canonical MessagePack hex
+└── scripts/validate.mjs      dependency-free repository and vector validation
 ```
 
 ## Compatibility and versioning (summary)
@@ -81,14 +88,15 @@ Before claiming GPP/1 conformance:
 - [ ] Read [`spec/00-overview.md`](spec/00-overview.md) and
       [`spec/01-transport.md`](spec/01-transport.md); reject text frames, enforce
       the frame-size table, and speak MessagePack only.
-- [ ] Implement `hello`/`welcome` with bearer auth, semver negotiation, and
+- [ ] Implement `hello`/`welcome` with rig-token auth, semver negotiation, and
       capability intersection ([`spec/02-handshake.md`](spec/02-handshake.md)).
 - [ ] Implement every baseline message in
       [`spec/03-messages.md`](spec/03-messages.md); validate payloads with the
       schemas in [`schemas/`](schemas/).
 - [ ] Generate share IDs as UUIDv7, deduplicate by `shareId` and by
-      `(jobId, sha256(solution))`, and map verdicts and error codes exactly as specified in
-      [`spec/04-jobs-shares.md`](spec/04-jobs-shares.md) and
+      `(jobId, sha256(solution))`, apply the frame-0 floor, shift limit, and
+      parent-beaten rule, and map verdicts and error codes exactly as specified
+      in [`spec/04-jobs-shares.md`](spec/04-jobs-shares.md) and
       [`spec/05-errors.md`](spec/05-errors.md).
 - [ ] Treat ANN and task artifacts as untrusted content-addressed bytes. ANN
       is exactly 34,816 bytes passed through verbatim; never convert its layout.
@@ -103,11 +111,15 @@ Before claiming GPP/1 conformance:
 
 - **Pool** terminates GPP/1 sessions and is the only party that talks to the
   mining provider. The provider is authoritative for identity, assignments,
-  anchors, solutions, and credit. The pool never accesses a Qubic node.
-- **Scorer** re-scores accepted shares. The protocol carries the result; the
-  scorer's native `bpp9000` engine is not part of the wire contract.
+  anchors, and solution verdicts; credit fixes only after the provider accepts
+  and the solution is on-chain (or reconciled at epoch close). The pool never
+  accesses a Qubic node.
+- **Scorer** re-scores submitted shares before provider submission. The protocol carries the
+  result; the scorer's native `bpp9000` engine is not part of the wire contract.
 - **Miner** consumes jobs, fetches task artifacts out of band, submits shares,
-  and reports hashrate. It stores its bearer token via `Bun.secrets`.
+  and reports hashrate. It stores its rig token in a `0600` credential file
+  under `~/.config/glyph-pool/` (or an operator-provided secret store); no
+  browser session or keyring is required.
 - **Web** uses cookie sessions and does not speak GPP/1.
 
 Endpoint: `wss://api.pool.glyphq.org/gpp/v1` on the pool service (port 4000 in
@@ -121,24 +133,27 @@ This repository has no runtime and no build step. Consumers use:
 | --- | --- | --- |
 | `GLYPH_POOL_WS_URL` | miner | Base origin without a path, e.g. `wss://api.pool.glyphq.org`; the miner appends `/gpp/v1`. |
 | `PROVIDER_BASE_URL` | pool only | `https://provider.example`; never sent to miners, never committed with a real host. |
-| `GLYPH_API_URL` | pool/web | `https://api.glyphq.org`; read-only Qubic network data, never share submission. |
+| `GLYPH_API_URL` | pool/web | `https://api.glyphq.org`; read-only Qubic network data, never share submission. The current pool config does not read it yet. |
 
 ## Validation
 
 ```sh
-# JSON syntax: every schema and fixture must parse
+# Dependency-free repository check: JSON syntax, schema/registry consistency,
+# fixture index hashes, JSON Schema validation, and canonical MessagePack hex.
+node scripts/validate.mjs
+
+# Equivalent shell checks when Node is unavailable:
 jq empty schemas/*.json fixtures/*.json
-
-# Fixture index integrity: recompute and compare SHA-256 values
 cd fixtures && jq -r '.fixtures[] | "\(.sha256)  \(.file)"' index.json | sha256sum -c -
-
-# Schema and MessagePack vector checks are implementation-side; see
-# spec/08-conformance.md for the decode/validate/re-encode procedure.
 ```
 
-There is no `bun install`, no test runner, and no lockfile: the repository is
-data plus prose. `bunx` may be used ad hoc for schema validation, but nothing
-from it is committed.
+The script uses only Node built-ins (Node 20+); Bun can run it too. It checks
+the repository's own vectors; every implementation MUST still decode them with
+its own decoder and run the behavioral self-test in
+[`spec/08-conformance.md`](spec/08-conformance.md).
+
+There is no `bun install`, no package manager, and no lockfile: the repository
+is data, prose, and one standalone validation script.
 
 ## License
 

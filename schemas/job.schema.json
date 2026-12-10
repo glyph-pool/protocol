@@ -79,7 +79,7 @@
           "type": "integer",
           "minimum": 0,
           "maximum": 168,
-          "description": "Parent's achieved shift. New jobs always set it; absent on a legacy/root job means 0. A child may not decrease shift and its shift may not exceed the anchor's task-data shift limit."
+          "description": "Parent's achieved shift. New jobs always set it. Absent only on a legacy virtual-root parent, where it means 0; a non-root parent without shift cannot support depth-aware acceptance."
         },
         "ann": {
           "type": "string",
@@ -133,12 +133,12 @@
         "pool": {
           "type": "string",
           "pattern": "^[1-9][0-9]{0,77}$",
-          "description": "Maximum pool error count; a share passes when its score is <= this value."
+          "description": "Shift-0 error ceiling. A shift-0 share must score <= this value; a shifted child may exceed it."
         },
         "network": {
           "type": "string",
           "pattern": "^[1-9][0-9]{0,77}$",
-          "description": "Maximum network error count; a solution passes when its score is <= this value."
+          "description": "Maximum error count for a network solution."
         }
       }
     },
@@ -150,12 +150,12 @@
         "min": {
           "type": "string",
           "pattern": "^(0|[1-9][0-9]{0,19})$",
-          "description": "Inclusive lower bound of the uint64 search-index hint, not the Qubic nonce."
+          "description": "Inclusive lower bound of the uint64 search-index hint (<= 18446744073709551615), not the Qubic nonce."
         },
         "max": {
           "type": "string",
           "pattern": "^(0|[1-9][0-9]{0,19})$",
-          "description": "Inclusive upper bound of the uint64 search-index hint, not the Qubic nonce; must be >= min."
+          "description": "Inclusive upper bound of the uint64 search-index hint (<= 18446744073709551615), not the Qubic nonce; must be >= min."
         }
       }
     },

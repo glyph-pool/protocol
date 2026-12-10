@@ -19,7 +19,7 @@
     "nonce": {
       "type": "string",
       "pattern": "^(0|[1-9][0-9]{0,19})$",
-      "description": "uint64 search-index/dedup hint, within job.nonce bounds; never the full Qubic nonce."
+      "description": "uint64 search-index/dedup hint, within job.nonce bounds and <= 18446744073709551615; never the full Qubic nonce."
     },
     "solution": {
       "type": "string",

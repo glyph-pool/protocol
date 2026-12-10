@@ -24,12 +24,12 @@
     "pendingScore": {
       "type": "string",
       "pattern": "^(0|[1-9][0-9]{0,77})$",
-      "description": "Provisional accepted score not yet provider-final."
+      "description": "Credit held for accepted shares not yet provider-final; \"0\" when no estimate exists. Never a pool error count."
     },
     "creditedShift": {
       "type": "integer",
       "minimum": 0,
-      "description": "Sum of shifts on final credited shares this epoch; present when non-zero."
+      "description": "Sum of shifts for final credited shares this epoch; omitted when zero."
     },
     "unit": {
       "type": "string",

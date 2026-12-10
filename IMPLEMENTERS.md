@@ -77,13 +77,16 @@ DISCONNECTED
 
 ### 4.2 Auth and secrets
 
-- Sign in through better-auth's username/password flow; take the bearer from
-  the `set-auth-token` response header.
-- Store it with `Bun.secrets`. Do not put it in a config file, command line,
-  environment dump, or log.
-- Send it only in `hello.payload.auth.bearer`.
-- On `AUTH_EXPIRED`/`AUTH_INVALID`, re-authenticate; do not retry the same
-  token.
+- Create the rig in the dashboard and copy its `gpr_...` token once.
+- Store it in a `0600` credential file (the reference miner uses
+  `~/.config/glyph-pool/credentials`) or an equivalent operator-managed secret
+  store. Do not put it in a config file, environment dump, or log. A command
+  line flag is a one-shot bootstrap; the miner persists it to the `0600` file.
+- Send it only in `hello.payload.auth.rigToken`.
+- On `AUTH_INVALID`/`AUTH_FORBIDDEN`, the token is unknown, revoked, or lacks
+  pool access. Rotate the rig in the dashboard, replace the local value, and
+  reconnect; do not retry the same token. `AUTH_EXPIRED` is a session policy,
+  not a credential TTL.
 - Username-only signup may use `<username>@id.glyph-pool.invalid`; the miner
   never needs to send or know the email.
 
@@ -124,6 +127,9 @@ DISCONNECTED
   (`spectrumDigest`); initialize the scorer with it and with `job.seed` (the
   identity public key).
 - Do not count a provisional verdict as credit. Show it as pending.
+- An accepted verdict carries `shift`; display or rank with `verdict.shift`
+  rather than re-deriving it. `credit.creditedShift` is the epoch sum for
+  already-final credited shares and may be omitted while zero.
 - Deduplicate verdicts by `(shareId, stage, final)`. A final verdict replaces a
   provisional one and is idempotent on replay.
 
@@ -162,8 +168,9 @@ on close:
   (except `JOB_STALE`/`DEADLINE_PASSED`, where the operation is obsolete).
 - `INVALID_PAYLOAD` on a share means the share was not recorded. Fix the payload
   before resending; an invalid share does not burn the `shareId`.
-- `SCORER_UNAVAILABLE` means the pool did not record the share; resend the same
-  `shareId` after the delay.
+- `SCORER_UNAVAILABLE` means the pool did not record the share, either because
+  the scorer is unavailable or because its result lacked the shift/parent
+  inputs needed to prove acceptance; resend the same `shareId` after the delay.
 - `BACKPRESSURE`/`RATE_LIMITED` means reduce concurrency. Do not spawn
   connections to compensate.
 - Never convert an `error` into a verdict.
@@ -171,7 +178,7 @@ on close:
 ### 4.8 Logging
 
 Log `type`, `id`, `shareId`, `jobId`, `error.code`, `retryAfterMs`, and close
-codes. Redact bearer tokens, cookies, ANN bytes, solution bytes, and signed
+codes. Redact rig tokens, cookies, ANN bytes, solution bytes, and signed
 artifact URLs. Do not log raw frames in production.
 
 ### 4.9 Miner conformance checklist
@@ -191,16 +198,23 @@ artifact URLs. Do not log raw frames in production.
 
 ### 5.1 Session and auth
 
-- Validate the bearer with better-auth before `welcome`. Revalidate on a bounded
-  interval and at provider interactions; expire sessions on token expiry.
-- Keep one active session per account; close the previous connection with
+- Validate the rig token against the rig table before `welcome`: SHA-256 lookup
+  and constant-time comparison. Unknown, malformed, or revoked is
+  `AUTH_INVALID`; valid without pool access is `AUTH_FORBIDDEN`. Revocation
+  takes effect on the next handshake, and there is no in-session credential
+  expiry.
+- Keep one active session per user; close the previous connection with
   `SESSION_REPLACED`.
 - Issue a fresh resume token in every `welcome` when `gpp/resume-1` is granted.
   Tokens are opaque, random ≥ 128 bits, single-use, bound to user + client
   identity + session, and expire 5 minutes after disconnect.
+- The pool MAY include optional `welcome.rigId` and `welcome.userId`
+  identification fields. They are informational, never authorization, and a
+  miner MUST accept a welcome both with and without them and ignore any
+  unrecognized `welcome` field.
 - Store sessions in Redis (fast lookup, TTL) and durable dedup/verdict state in
   PostgreSQL. Resume tokens must survive a pool restart at least to their TTL.
-- Validate `hello` size and shape before auth; never log the bearer.
+- Validate `hello` size and shape before auth; never log the rig token.
 
 ### 5.2 Job projection
 
@@ -220,10 +234,11 @@ artifact URLs. Do not log raw frames in production.
 - Cancel and replace jobs when the epoch, anchor, assignment, parent, or
   thresholds change. Never mutate an issued job.
 - Accept a share only when it clears the frame-0 floor
-  (`shift > 0 || error <= threshold`), its shift is within the task limit, and a
-  non-root child strictly beats its parent re-rated on the child's task data. If
-  that parent rating is unavailable, fail closed instead of using the recorded
-  parent score.
+  (`shift > 0 || score <= thresholds.pool`), its shift is within the task limit,
+  and a non-root child strictly beats its parent re-rated on the child's task
+  data. If that parent rating is unavailable, return retryable
+  `SCORER_UNAVAILABLE` and record nothing instead of using the recorded parent
+  score.
 - Convert provider values to protocol decimals and bytes exactly once, at the
   projection boundary. Do not leak provider field names into GPP/1.
 - Publish artifacts to R2/CDN with immutable content-addressed keys. Never put
@@ -234,9 +249,9 @@ artifact URLs. Do not log raw frames in production.
 - Validate in the order of [`spec/05-errors.md`](spec/05-errors.md) §8. The
   order determines whether a share is recorded and whether a retry is safe.
 - Durable dedup:
-  - primary key `shareId` → stored verdict/provisional/score/credit/state;
-  - unique key `(sessionId or accountId, jobId, sha256(solution))` → first
-    claimant; the uint64 hint is not the work identity;
+  - unique key `(userId, shareId)` → stored verdict/provisional/score/credit/state;
+  - unique key `(jobId, sha256(solution))` → first claimant; the uint64 hint is
+    not the work identity;
   - retention at least `deadline + grace + 10 min`, preferably epoch-wide.
 - A duplicate `shareId` returns the stored verdict; a new `shareId` on the same
   `(jobId, solution)` gets `SHARE_DUPLICATE`. Never re-score a duplicate. The
@@ -252,6 +267,11 @@ artifact URLs. Do not log raw frames in production.
   miner-computed values; `share` carries none.
 - Treat scorer unavailability as `SCORER_UNAVAILABLE`: do not record the share,
   do not emit a verdict, tell the miner to resend with the same `shareId`.
+- The same rule applies when a scorer result omits the child `shift` or the
+  parent rated on the child's task data: the share cannot be proven acceptable,
+  so record nothing and return retryable `SCORER_UNAVAILABLE`. Do not emit
+  `SHIFT_UNAVAILABLE`/`PARENT_RATING_UNAVAILABLE` as standalone wire errors and
+  never accept from the recorded parent score.
 - Bound scorer time and memory; a crash must degrade only the share path.
 - Persist the pool score with the share record so provider disagreement is
   auditable.
@@ -259,13 +279,23 @@ artifact URLs. Do not log raw frames in production.
 ### 5.5 Provider submission and verdicts
 
 - Submit solutions through the provider API with an idempotency key derived
-  from `shareId`. Retry transient provider failures server-side; do not ask the
-  miner to resubmit a recorded share.
+  deterministically from the immutable submit payload (epoch, identity, parent,
+  anchor, claimed score, and the full 32-byte solution sent as the provider
+  nonce). The key is not the GPP/1 `shareId`: it must remain stable even if the
+  client ID or transport retry changes. The provider returns its own dedup
+  reference, which the pool stores for receipt lookup. Retry transient provider
+  failures server-side; do not ask the miner to resubmit a recorded share.
 - Map provider outcomes exactly:
-  accepted → `accepted` + credit, rejected → `rejected`/`PROVIDER_REJECTED`,
-  stale → `stale`/`PROVIDER_STALE`.
-- The provider verdict is authoritative for credit. A pool acceptance that the
-  provider rejects earns zero; a provider acceptance always credits.
+  accepted → `accepted` but still provisional until an on-chain commit (or an
+  explicit epoch-close reconciliation) is observed; then credit. Duplicate
+  submission → `rejected`/`SHARE_DUPLICATE`; bad/pre-epoch anchor →
+  `ANCHOR_MISMATCH`; above the provider threshold → `rejected`/
+  `SCORE_ABOVE_THRESHOLD`; expired/parent-gone/not-mining →
+  `stale`/`PROVIDER_STALE`; any other rejection →
+  `rejected`/`PROVIDER_REJECTED`.
+- The provider verdict is authoritative for credit, but acceptance is not
+  final by itself. Until the on-chain commit is confirmed, hold the share
+  non-final with no credit; never credit solely from a provider acceptance.
 - With `gpp/two-stage-verdict-1`, send the provisional pool verdict promptly and
   the provider verdict when final. Without it, send one final verdict per share.
 - On provider outage, keep accepted shares pending. Never fabricate accepted,
@@ -276,9 +306,12 @@ artifact URLs. Do not log raw frames in production.
 ### 5.6 Credit
 
 - `credit` is a snapshot per epoch: `creditedScore` (final), `pendingScore`
-  (provisional), `acceptedShares` (final). Send only when `gpp/credit-1`.
-- Credit only provider-final accepted shares. Duplicate and provisional
-  verdicts never add credit.
+  (held, or `"0"` when the pool has no estimate), `acceptedShares` (final), and
+  optional `creditedShift` for final credited shares. Send only when
+  `gpp/credit-1`.
+- Credit only provider-final accepted shares after the on-chain commit or an
+  explicit epoch-close reconciliation. Duplicate and provisional verdicts never
+  add credit.
 - Keep credit monotonic within an epoch for a given share.
 - Do not present credit as Qubic, a token, or a payout promise.
 
@@ -302,12 +335,15 @@ artifact URLs. Do not log raw frames in production.
 - [ ] Only issues provider-confirmed jobs; cancels on anchor/epoch changes.
 - [ ] Enforces frame sizes and MessagePack profile; closes correctly.
 - [ ] Durable `shareId` dedup and `(jobId, sha256(solution))` uniqueness.
-- [ ] Re-scores with the scorer; no acceptance without a score.
+- [ ] Re-scores with the scorer; no acceptance without a score, shift, and
+      parent-on-task rating.
+- [ ] Enforces the frame-0 floor, the task-data shift limit, and the
+      parent-beaten rule; fails closed when an input is unavailable.
 - [ ] Provider-final verdicts only; no fabricated credit during outages.
 - [ ] Correct two-stage behavior when granted, single final otherwise.
 - [ ] Resume replays the bounded recent-verdict window at least once.
 - [ ] Backpressure and rate limits produce typed errors, not silent drops.
-- [ ] Logs never contain bearers, ANN, solutions, or provider credentials.
+- [ ] Logs never contain rig tokens, ANN, solutions, or provider credentials.
 
 ## 6. Vendoring and schema workflow
 
@@ -374,9 +410,9 @@ is committed here.
 | Treating `job.deadline + grace` as mining time | Stop at the deadline. |
 | Ignoring unknown fields | Ignore at the wire layer; schema is release-pinned. |
 | Branching on `error.message` | Branch on `error.code`. |
-| Token in URL/query/header | Token only in `hello.auth.bearer`. |
+| Token in URL/query/header | Token only in `hello.payload.auth.rigToken`. |
 | One account, many parallel sessions | One active session; older is replaced. |
-| Cookie auth on the WS | Bearer only; cookies are web-only. |
+| Cookie auth on the WS | Rig token only; cookies are web-only. |
 | Logging raw frames | Log IDs, types, and codes; redact secrets. |
 
 ## 9. Provider integration notes (pool only)

@@ -1,4 +1,4 @@
-# 03 — Messages
+# 03: Messages
 
 Status: normative. This document defines the envelope, common field types, and
 every message in the GPP/1 registry. Payload schemas live in
@@ -52,7 +52,7 @@ JSON example:
 | bytes32 | `bin` | base64 string | Exactly 32 bytes. Used for digests and hashes. |
 | bytes | `bin` | base64 string | Length bounded by the field. Never hex or base64 on the wire. |
 | decimal | `str` | string | Non-negative integer in base 10, no sign, no leading zeros except `"0"`, up to 78 digits. Used for scores, thresholds, credit. |
-| decimal-fraction | `str` | string | Same, optionally with 1–6 fractional digits. Used for hashrates. |
+| decimal-fraction | `str` | string | Non-negative decimal with at most 20 integer digits and 1–6 fractional digits when a fraction is present. Used for hashrates. |
 | timestamp | integer | number | Unix milliseconds, UTC, `uint64`. |
 
 Base64 in JSON uses the standard alphabet with padding. Decoders MUST reject
@@ -94,7 +94,8 @@ Full authentication and resume rules are in
 | `protocolVersion` | string | yes | semver, ≤ 32 bytes | Miner's GPP/1 version. |
 | `client` | map | yes | see below | Miner identity. |
 | `capabilities` | string[] | yes | ≤ 32, unique, `^gpp/[a-z0-9]+(-[a-z0-9]+)*$` | Requested optional capabilities. |
-| `auth` | map | yes | `bearer` 1–4096 bytes | better-auth bearer token. |
+| `auth` | map | yes | `rigToken` 1–4096 bytes | Secret rig credential created in the dashboard. |
+| `accountingMode` | string enum | no | `solo` or `pplns` | Requested mode for the authenticated rig; absent keeps the pool's effective mode. |
 | `resume` | map | no | `token` 1–512 bytes | Previous session's resume token. |
 
 `client`: `name` (string, `^[a-z0-9][a-z0-9._-]{0,63}$`), `version` (string,
@@ -124,7 +125,7 @@ Example (fixture `handshake-hello`):
       "gpp/credit-1",
       "gpp/stats-1"
     ],
-    "auth": { "bearer": "gpp-bearer-fixture-0001" }
+    "auth": { "rigToken": "gpr_AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA" }
   }
 }
 ```
@@ -133,17 +134,26 @@ Example (fixture `handshake-hello`):
 
 | Field | Type | Required | Constraints | Meaning |
 | --- | --- | --- | --- | --- |
-| `sessionId` | ULID | yes | — | Server session identity (stable across resume). |
+| `sessionId` | ULID | yes | n/a | Server session identity (stable across resume). |
 | `protocolVersion` | string | yes | semver | Negotiated version. |
 | `capabilities` | string[] | yes | granted subset | Optional capabilities in force. |
-| `serverTime` | timestamp | yes | — | Pool clock at emission. |
+| `serverTime` | timestamp | yes | n/a | Pool clock at emission. |
 | `heartbeat` | map | yes | `intervalMs` 5000–60000, `timeoutMs` 10000–180000 and ≥ 2×`intervalMs` | Liveness parameters. |
 | `resumeToken` | string | no | 1–512 bytes | Present iff `gpp/resume-1` granted. |
-| `resumed` | boolean | yes | — | This connection resumed a session. |
+| `resumed` | boolean | yes | n/a | This connection resumed a session. |
 | `limits` | map | yes | see below | Per-session limits. |
+| `rigId` | string | no | 1–128 bytes | Authenticated rig identity, for display and support. |
+| `userId` | string | no | 1–128 bytes | Owner of the authenticated rig, for display and support. |
 
 `limits`: `maxFrameBytes` = 262144, `maxInflightShares` 1–64 (default 8),
 `shareDeadlineGraceMs` 0–30000 (default 2000).
+
+`rigId` and `userId` are optional additive identification fields. They are not
+required for protocol operation, they never authorize a message, and a miner
+MUST ignore them when it does not use them. They are omitted from the
+`handshake-welcome` fixture; `welcome.schema.json` accepts them and a miner
+MUST ignore any other unrecognized `welcome` field rather than reject the
+message (see [`07-versioning.md`](07-versioning.md) §6).
 
 Example (fixture `handshake-welcome`):
 
@@ -185,7 +195,7 @@ from provider state; miners must not infer provider-specific phases.
 | --- | --- | --- | --- | --- |
 | `epoch` | integer | yes | `uint64` | Provider epoch number. |
 | `phase` | string enum | yes | `open` \| `mining` \| `closing` \| `closed` | Normalized lifecycle phase. |
-| `startsAt` | timestamp | yes | — | Epoch start, pool clock. |
+| `startsAt` | timestamp | yes | n/a | Epoch start, pool clock. |
 | `endsAt` | timestamp | yes | > `startsAt` | Epoch end, pool clock. |
 
 Phase semantics:
@@ -222,20 +232,23 @@ or threshold means a new `jobId`. See
 
 | Field | Type | Required | Constraints | Meaning |
 | --- | --- | --- | --- | --- |
-| `jobId` | ULID | yes | — | Job identity. |
+| `jobId` | ULID | yes | n/a | Job identity. |
 | `epoch` | integer | yes | `uint64` | Epoch this job belongs to. |
-| `issuedAt` | timestamp | yes | — | Pool issue time. |
+| `issuedAt` | timestamp | yes | n/a | Pool issue time. |
 | `deadline` | timestamp | yes | > `issuedAt` | Last valid submission time (plus grace). |
 | `anchor` | map | yes | `tick` uint64, `digest` bytes32 | Anchor tick and digest. |
 | `seed` | bytes32 | yes | exactly 32 bytes | Computor identity public key for bpp9000 ant scoring (not a random mining seed). |
 | `parent` | map | yes | see below | Parent ANN input. |
 | `task` | map | yes | see below | Content-addressed task descriptor. |
-| `thresholds` | map | yes | `pool`, `network` decimals > 0 | Maximum acceptable error counts (lower score is better). |
+| `thresholds` | map | yes | `pool`, `network` decimals > 0 | `pool` is the shift-0 error ceiling; a shifted child may exceed it. `network` is the network-solution maximum. |
 | `nonce` | map | yes | `min` ≤ `max`, decimal uint64 strings | Allowed uint64 search-index hint range, inclusive; not the Qubic nonce. |
 | `algorithm` | map | yes | `id` = `"bpp9000"`, `version` string | Scoring algorithm identity. |
 
-`parent`: `tick` (uint64), `index` (uint32), `score` (decimal), `ann` (bytes,
-exactly 34,816). `ann` is the canonical provider parent layout: 6,144 bytes of
+`parent`: `tick` (uint64), `index` (uint32), `score` (decimal), `shift`
+(integer 0–168, required on new jobs), `ann` (bytes, exactly 34,816). A legacy
+job may omit `shift` only for the virtual root, where it means 0; a non-root
+parent without `shift` cannot support depth-aware acceptance and the pool MUST
+re-issue or reject it. `ann` is the canonical provider parent layout: 6,144 bytes of
 packed data (1024×3×2), 1,024 start trits, and 27,648 LUT trits (1024×27). It is
 opaque on the wire: miners MUST NOT interpret, convert, pad, truncate, repack,
 or re-encode it, and the pool MUST NOT convert layouts in TypeScript or any
@@ -276,6 +289,7 @@ the wire carries them as MessagePack `bin`. Do not copy the placeholder.
       "tick": 19876542,
       "index": 3,
       "score": "123456789012345678901234567890",
+      "shift": 0,
       "ann": "<34816 bytes; base64 in JSON, bin on the wire>"
     },
     "task": {
@@ -302,9 +316,9 @@ submit new shares for it. Shares already in flight may still receive a verdict.
 
 | Field | Type | Required | Constraints | Meaning |
 | --- | --- | --- | --- | --- |
-| `jobId` | ULID | yes | — | Job being retired. |
+| `jobId` | ULID | yes | n/a | Job being retired. |
 | `reason` | string enum | yes | `replaced` \| `expired` \| `epoch_closed` \| `draining` | Why. |
-| `replacementJobId` | ULID | no | — | Present when `reason` is `replaced`. |
+| `replacementJobId` | ULID | no | n/a | Present when `reason` is `replaced`. |
 
 Example (fixture `job-cancel`):
 
@@ -329,9 +343,9 @@ job's `thresholds` remain authoritative until that job ends.
 
 | Field | Type | Required | Constraints | Meaning |
 | --- | --- | --- | --- | --- |
-| `pool` | decimal | yes | > 0 | Maximum pool error count for new jobs. |
-| `network` | decimal | yes | > 0 | Maximum network error count for new jobs. |
-| `effectiveFrom` | timestamp | yes | — | Pool time from which new jobs use these thresholds. |
+| `pool` | decimal | yes | > 0 | Shift-0 error ceiling for new jobs. |
+| `network` | decimal | yes | > 0 | Network-solution maximum for new jobs. |
+| `effectiveFrom` | timestamp | yes | n/a | Pool time from which new jobs use these thresholds. |
 
 Example (fixture `difficulty`):
 
@@ -351,9 +365,10 @@ Example (fixture `difficulty`):
 
 ## 10. `share` (M→P)
 
-Submits a candidate solution. `shareId` is the idempotency key; the pool
-deduplicates `(jobId, sha256(solution))`, never the uint64 hint. Semantics are
-in [`04-jobs-shares.md`](04-jobs-shares.md).
+Submits a candidate solution. `shareId` is the idempotency key, scoped to the
+authenticated user; the pool deduplicates `(jobId, sha256(solution))`, never
+the uint64 hint. Semantics are in
+[`04-jobs-shares.md`](04-jobs-shares.md).
 
 | Field | Type | Required | Constraints | Meaning |
 | --- | --- | --- | --- | --- |
@@ -396,14 +411,15 @@ verdict.
 
 | Field | Type | Required | Constraints | Meaning |
 | --- | --- | --- | --- | --- |
-| `shareId` | UUIDv7 | yes | — | Share being decided. |
+| `shareId` | UUIDv7 | yes | n/a | Share being decided. |
 | `status` | string enum | yes | `accepted` \| `rejected` \| `stale` | Outcome. |
 | `stage` | string enum | yes | `pool` \| `provider` | Decision authority. |
-| `final` | boolean | yes | — | No further verdict is expected for this share. |
-| `duplicate` | boolean | yes | — | This reuses a previously decided `shareId`. |
+| `final` | boolean | yes | n/a | No further verdict is expected for this share. |
+| `duplicate` | boolean | yes | n/a | This reuses a previously decided `shareId`. |
 | `reasonCode` | string | no | error-code registry | Required when `status` ≠ `accepted`. |
 | `score` | decimal | no | Required when `status` = `accepted` | Pool re-score: an unsigned bpp9000 error count (lower is better). |
-| `credit` | decimal | no | Only when `stage` = `provider` and `status` = `accepted` | Credit points awarded. |
+| `shift` | integer | no | 0–168 | Child shift from the pool re-score. Present whenever the pool scored the share; required on an accepted verdict. |
+| `credit` | decimal | no | Required when `stage` = `provider` and `status` = `accepted` | Credit points awarded for this share. |
 | `provider` | map | no | `status`, optional `reference` | Provider decision snapshot. |
 
 `provider.status`: `accepted` | `rejected` | `stale`. `provider.reference` is
@@ -418,7 +434,7 @@ Finality rules:
 | --- | --- | --- | --- |
 | `pool` | `rejected` / `stale` | `true` | Locally decided; no provider call. |
 | `pool` | `accepted` | `false` | Provisional; awaiting provider. |
-| `provider` | any | `true` | Authoritative; credit is fixed. |
+| `provider` | any | `true` | Authoritative. For `accepted`, the on-chain commit (or an explicit epoch-close reconciliation) has been observed, so credit is fixed. |
 
 `duplicate: true` repeats the stored outcome; it never grants additional
 credit. Duplicate provisional verdicts are also allowed on resume.
@@ -437,7 +453,8 @@ Example, provisional (fixture `share-verdict`, second message):
     "stage": "pool",
     "final": false,
     "duplicate": false,
-    "score": "1000000000000"
+    "score": "1000000000000",
+    "shift": 4
   }
 }
 ```
@@ -457,6 +474,7 @@ Example, final (fixture `share-verdict`, third message):
     "final": true,
     "duplicate": false,
     "score": "1000000000000",
+    "shift": 4,
     "credit": "1000",
     "provider": { "status": "accepted", "reference": "pvd-7f3c9a1" }
   }
@@ -467,9 +485,9 @@ Example, final (fixture `share-verdict`, third message):
 
 | Field | Type | Required | Constraints | Meaning |
 | --- | --- | --- | --- | --- |
-| `sampledAt` | timestamp | yes | — | End of the measurement window, miner clock. |
+| `sampledAt` | timestamp | yes | n/a | End of the measurement window, miner clock. |
 | `windowMs` | integer | yes | 1000–3600000 | Window length. |
-| `hashesPerSecond` | decimal-fraction | yes | — | Aggregate rate. |
+| `hashesPerSecond` | decimal-fraction | yes | n/a | Aggregate rate. |
 | `devices` | array | no | ≤ 16 entries | Per-device breakdown. |
 
 Device entry: `id` (string, 1–64 bytes, unique within the array),
@@ -500,14 +518,16 @@ Example (fixture `hashrate`):
 ## 13. `credit` (P→M, `gpp/credit-1`)
 
 Epoch accounting. Credit is a pool accounting unit, not an on-chain balance and
-not a promise of payout; the provider remains authoritative for payouts.
+not a promise of payout; payout execution belongs to the pool ledger and
+external settlement, not to the provider.
 
 | Field | Type | Required | Constraints | Meaning |
 | --- | --- | --- | --- | --- |
 | `epoch` | integer | yes | `uint64` | Epoch accounted. |
 | `acceptedShares` | integer | yes | `uint64` | Final-accepted shares this epoch. |
-| `creditedScore` | decimal | yes | — | Sum of credit granted this epoch. |
-| `pendingScore` | decimal | yes | — | Provider-supplied credit for accepted shares not yet final. A pool score is an error count and is never summed into credit. |
+| `creditedScore` | decimal | yes | n/a | Sum of credit granted this epoch. |
+| `pendingScore` | decimal | yes | n/a | Credit held for accepted shares that are not yet provider-final. A pool that cannot estimate provider credit reports `"0"`. A pool re-score error count is never summed into credit. |
+| `creditedShift` | integer | no | ≥ 0 | Sum of shifts for final credited shares this epoch; MAY be omitted when zero. |
 | `unit` | string | yes | exactly `"score"` | Accounting unit. |
 
 `credit` is a snapshot, not a delta. The latest snapshot for an epoch replaces
@@ -540,10 +560,10 @@ Aggregate pool statistics for dashboards. Not authoritative for any accounting.
 | --- | --- | --- | --- | --- |
 | `epoch` | integer | yes | `uint64` | Epoch these stats cover. |
 | `minersOnline` | integer | yes | `uint64` | Authenticated sessions. |
-| `poolHashrate` | decimal-fraction | yes | — | Aggregate reported/estimated rate. |
+| `poolHashrate` | decimal-fraction | yes | n/a | Aggregate reported/estimated rate. |
 | `sharesAccepted` | integer | yes | `uint64` | Provider-final accepted shares since epoch start. |
 | `sharesRejected` | integer | yes | `uint64` | Final rejected or stale shares since epoch start. |
-| `updatedAt` | timestamp | yes | — | Pool snapshot time. |
+| `updatedAt` | timestamp | yes | n/a | Pool snapshot time. |
 
 Example (fixture `stats`):
 
@@ -570,7 +590,7 @@ Example (fixture `stats`):
 | --- | --- | --- | --- | --- | --- |
 | `ping` | `nonce` | integer | yes | `uint64` | Probe identifier. |
 | `pong` | `nonce` | integer | yes | same value as the `ping` | Correlates the reply. |
-| `pong` | `serverTime` | timestamp | no | — | Pool clock when the pool replies; a miner SHOULD include its latest known pool time. |
+| `pong` | `serverTime` | timestamp | no | n/a | Pool clock when the pool replies; a miner SHOULD include its latest known pool time. |
 
 `ping`: `nonce` (integer, `uint64`). `pong`: `nonce` (same value), optional
 `serverTime` (timestamp). The pool MUST include `serverTime` in its pongs, set
@@ -616,8 +636,8 @@ handshake errors are paired with `close`.
 | --- | --- | --- | --- | --- |
 | `code` | string enum | yes | error-code registry | Stable machine code. |
 | `message` | string | yes | 1–512 bytes | Human-readable, unstable. |
-| `retryable` | boolean | yes | — | Whether retrying may succeed. |
-| `ref` | ULID | no | — | `id` of the offending message, when applicable. |
+| `retryable` | boolean | yes | n/a | Whether retrying may succeed. |
+| `ref` | ULID | no | n/a | `id` of the offending message, when applicable. |
 | `retryAfterMs` | integer | no | 1–3600000 | Minimum delay before retry. |
 | `details` | map | no | ≤ 16 keys, flat scalar values | Machine-readable context. |
 
@@ -650,7 +670,7 @@ Graceful close intent; followed by a WebSocket Close frame with the same code.
 | --- | --- | --- | --- | --- |
 | `code` | integer | yes | close-code registry | Application close code. |
 | `reason` | string | yes | 1–256 bytes | Human-readable. |
-| `retryable` | boolean | yes | — | Whether reconnecting may succeed. |
+| `retryable` | boolean | yes | n/a | Whether reconnecting may succeed. |
 | `reconnectAfterMs` | integer | no | 0–3600000 | Lower bound before reconnect. |
 
 Example (fixture `close`):

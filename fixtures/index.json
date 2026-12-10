@@ -14,7 +14,17 @@
         "version",
         "capabilities"
       ],
-      "sha256": "f3e59fdb970d5e85c5f5c67c43b7912a5bffa7c44c76e5965d686cac6ff0344c"
+      "sha256": "97106b331ae4c5097240100acc001abc6bd250f04a4955ce5dc98ff1ca304363"
+    },
+    {
+      "file": "handshake-hello-accounting-mode.json",
+      "mandatory": false,
+      "covers": [
+        "handshake",
+        "auth",
+        "accounting-mode"
+      ],
+      "sha256": "2c17db6f2312753cbd6d4dfb42c11c028af71bb4cd0d0e6ba46765daa558adc3"
     },
     {
       "file": "handshake-welcome.json",
@@ -65,7 +75,7 @@
         "verdict",
         "two-stage-verdict"
       ],
-      "sha256": "4e47f0b5c906519dd1e967c957bf35d0a14b8810f73fd0ebcb1d0ce5b28df797"
+      "sha256": "217adc7ae9a902c239ebc19ddc28341cb39f5f96e08673b4d8735e13372eb95f"
     },
     {
       "file": "duplicate.json",
@@ -75,7 +85,7 @@
         "duplicate",
         "verdict"
       ],
-      "sha256": "b84c6294d54ad0b2078f89144df39159934e36244b19e84f67933f9e45660afa"
+      "sha256": "9daeb5a44207445ea6183418df393a1ccec070cb95d2cb4801775dfc7ddf7625"
     },
     {
       "file": "stale-job.json",

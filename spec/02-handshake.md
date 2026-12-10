@@ -1,4 +1,4 @@
-# 02 — Handshake
+# 02: Handshake
 
 Status: normative.
 
@@ -26,29 +26,32 @@ Before `welcome`, the pool MUST NOT send any message except `hello`-rejection
 
 ## 2. Authentication
 
-GPP/1 uses a **bearer token** issued by better-auth in the pool.
+GPP/1 uses a **rig token**: a secret credential created by a signed-in dashboard
+user and installed in one miner.
 
-- Sign-in returns the token in the `set-auth-token` response header. The pool's
-  better-auth `bearer()` plugin validates it. The TUI miner captures it and
-  stores it with `Bun.secrets`; it never writes the token to a config file,
-  shell history, or log.
-- Web sessions use better-auth cookie sessions and do not use GPP/1.
-- The token is sent in `hello.payload.auth.bearer` and nowhere else. It MUST
+- The token has the shape `gpr_<43 base64url characters>`, where the body is 32
+  random bytes without padding. The pool stores only its SHA-256 hash and a short
+  display prefix. The plaintext is shown once when the rig is created or rotated.
+- The token is sent in `hello.payload.auth.rigToken` and nowhere else. It MUST
   NOT be placed in the URL, query string, HTTP header, `Sec-WebSocket-Protocol`,
   job fields, or artifact URLs.
-- The pool validates the token with better-auth on every new session. It MUST
-  also revalidate or honor expiry during a long-lived session; an expired token
-  ends the session with `AUTH_EXPIRED` (`4002`).
-- A token that is unknown, revoked, malformed, or belongs to a disabled user is
-  `AUTH_INVALID` (`4001`). A valid token whose account lacks access to the pool
-  (disabled tenant, no assignment) is `AUTH_FORBIDDEN` (`4001` at the WebSocket
-  level).
-- Re-authentication within a live connection is not defined in v1. The miner
-  obtains a new token and reconnects.
-- Admin sessions (better-auth `admin()` plugin) use the same bearer flow. v1
-  grants no additional GPP/1 capabilities to administrators.
+- The pool validates the token against the rig table on every new session and
+  updates `last_seen_at`. Revocation takes effect on the next handshake. The
+  miner has no browser login, session cookie, or password flow on the mining
+  path.
+- A token that is unknown, revoked, or malformed is `AUTH_INVALID` (`4001`). A
+  valid token whose owner lacks pool access (disabled tenant, no assignment) is
+  `AUTH_FORBIDDEN` (`4001` at the WebSocket level).
+- Re-authentication within a live connection is not defined in v1. To change the
+  credential, rotate the rig in the dashboard, replace the local value, and
+  reconnect.
+- Rig tokens do not expire on their own. `AUTH_EXPIRED` (`4002`) and
+  `SESSION_EXPIRED` (`4012`) remain registered for a pool session lifetime or
+  idle policy, not for a credential TTL.
+- Admin sessions are better-auth cookie sessions for the web application. They
+  grant no additional GPP/1 capabilities.
 
-Username-only sign-up may use the synthetic email
+Browser sign-up may use the synthetic email
 `<username>@id.glyph-pool.invalid`. That is an account detail, not a protocol
 field; GPP/1 never sees an email. Captcha/Turnstile applies to web auth forms,
 not to an established WebSocket session.
@@ -61,9 +64,9 @@ application close code, then the WebSocket Close frame.
 
 | Condition | Error code | Close code |
 | --- | --- | --- |
-| No `auth` object, empty bearer | `AUTH_REQUIRED` | `4000` |
+| No `auth` object, empty `rigToken` | `AUTH_REQUIRED` | `4000` |
 | Malformed/unknown/revoked token | `AUTH_INVALID` | `4001` |
-| Expired token | `AUTH_EXPIRED` | `4002` |
+| Session lifetime policy expired | `AUTH_EXPIRED` | `4002` |
 | Valid token, no pool access | `AUTH_FORBIDDEN` | `4001` |
 | Unsupported `protocolVersion` / envelope `v` | `VERSION_UNSUPPORTED` | `4003` |
 | Invalid resume token | `RESUME_UNKNOWN` | `4008` |
@@ -80,7 +83,8 @@ Sent by the miner as the first message on every connection.
 | `protocolVersion` | string | yes | semver `MAJOR.MINOR.PATCH`, ≤ 32 bytes | Miner's implemented GPP/1 version. |
 | `client` | object | yes | see below | Miner identity for telemetry and support. |
 | `capabilities` | string[] | yes | ≤ 32 entries, unique, ≤ 64 bytes each, `^gpp/[a-z0-9]+(-[a-z0-9]+)*$` | Optional capabilities the miner understands and wants. |
-| `auth` | object | yes | `{ "bearer": string }`, 1–4096 bytes | better-auth bearer token. |
+| `auth` | object | yes | `{ "rigToken": string }`, 1–4096 bytes | Secret rig credential created in the dashboard. |
+| `accountingMode` | string enum | no | `solo` or `pplns` | Requested accounting mode for this rig. |
 | `resume` | object | no | `{ "token": string }`, 1–512 bytes | Resume token from a previous `welcome`. Only if `gpp/resume-1` was granted. |
 
 `client` fields:
@@ -95,6 +99,11 @@ Sent by the miner as the first message on every connection.
 Rules:
 
 - Unknown fields in `client`, `auth`, or `resume` are ignored.
+- `accountingMode` is optional. When present after successful rig
+  authentication, the pool records it for that authenticated rig before
+  sending `welcome`; the rig credential cannot change any other subject. When
+  absent, the pool keeps the rig's existing mode or its owner's default. An
+  unknown value is `INVALID_PAYLOAD`.
 - Unknown capability identifiers are ignored (not an error); the server simply
   does not grant them.
 - A known capability that the miner marks as **required** is not expressible in
@@ -119,7 +128,8 @@ Example:
       "arch": "x86_64"
     },
     "capabilities": ["gpp/resume-1", "gpp/two-stage-verdict-1", "gpp/hashrate-1"],
-    "auth": { "bearer": "..." }
+    "auth": { "rigToken": "gpr_..." },
+    "accountingMode": "pplns"
   }
 }
 ```
@@ -137,8 +147,10 @@ connection.
 | `serverTime` | integer | yes | unix ms, `uint64` | Pool wall clock at `welcome` emission. |
 | `heartbeat` | object | yes | `{ intervalMs, timeoutMs }` | Liveness parameters. |
 | `resumeToken` | string | no | 1–512 bytes | Single-use resume token, present only if `gpp/resume-1` was granted. |
-| `resumed` | boolean | yes | — | True if this connection resumed a previous session. |
+| `resumed` | boolean | yes | n/a | True if this connection resumed a previous session. |
 | `limits` | object | yes | see below | Per-session limits. |
+| `rigId` | string | no | 1–128 bytes | Authenticated rig identity. |
+| `userId` | string | no | 1–128 bytes | Owner of the authenticated rig. |
 
 `heartbeat`:
 
@@ -155,7 +167,15 @@ connection.
 | `maxInflightShares` | 1–64 | 8 | Shares awaiting a verdict, concurrently. |
 | `shareDeadlineGraceMs` | 0–30000 | 2000 | Transit/clock tolerance added to `job.deadline`. |
 
-After `welcome` — and, on a resumed session, after the verdict replay — the pool
+`rigId` and `userId` are optional additive identification fields emitted by the
+pool when it knows an authenticated rig. They are present in
+`welcome.schema.json` but not required, and the canonical
+`handshake-welcome` fixture omits them. They are informational only; a miner
+MUST ignore them when it does not use them and MUST ignore any other
+unrecognized `welcome` field rather than reject the message. A strict validator
+therefore accepts a welcome both with and without these fields.
+
+After `welcome`, and on a resumed session after the verdict replay, the pool
 sends the current `epoch`, the active `job` (if any), and the current
 `difficulty` in that order. It does so even when the state is unchanged, so the
 miner always has a complete snapshot after connecting. The miner is ready to
@@ -211,8 +231,8 @@ Examples:
 | --- | --- | --- | --- |
 | `1.0.0` | `1.2.3` | `1.0.0` | Pool omits v1.2-only optional fields. |
 | `1.3.0` | `1.2.5` | `1.2.0` | Client must tolerate pool's older minor. |
-| `2.0.0` | `1.2.5` | — | `VERSION_UNSUPPORTED`, close `4003`. |
-| `1.0.0-rc.1` | `1.0.0` | — | Rejected: prerelease is not a stable protocol version. |
+| `2.0.0` | `1.2.5` | n/a | `VERSION_UNSUPPORTED`, close `4003`. |
+| `1.0.0-rc.1` | `1.0.0` | n/a | Rejected: prerelease is not a stable protocol version. |
 
 ## 6. Capability negotiation
 
@@ -312,8 +332,8 @@ after resume, and the pool MUST return the stored verdict with
 
 | Situation | Action |
 | --- | --- |
-| No token | Fix sign-in; do not retry the same connection. |
-| Invalid/expired token | Re-authenticate; obtain a new bearer; reconnect. |
+| No rig token | Create or install a rig credential; do not retry the same connection. |
+| Invalid/revoked rig token | Rotate the rig, replace the local value, reconnect. |
 | Unsupported major version | Upgrade the miner; do not retry. |
 | Capability missing | Degrade gracefully or close locally if essential. |
 | Resume token rejected | Reconnect fresh, no `resume` object. |

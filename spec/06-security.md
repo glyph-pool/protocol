@@ -1,4 +1,4 @@
-# 06 — Security
+# 06: Security
 
 Status: normative.
 
@@ -10,7 +10,7 @@ GPP/1 assumes:
   and integrity.
 - The miner is **authenticated but untrusted**. It may be buggy, modified,
   flooded, or adversarial.
-- Bearer tokens can be stolen from a compromised host, a screenshot, shell
+- Rig tokens can be stolen from a compromised host, a screenshot, shell
   history, or a debug log.
 - Task artifacts and ANN are untrusted content produced upstream and relayed by
   the pool.
@@ -24,49 +24,55 @@ security, and browser session security (owned by the web application).
 
 ## 2. Credentials and tokens
 
-### 2.1 Bearer token lifecycle
+### 2.1 Rig token lifecycle
 
-- The token is issued by better-auth in the pool and returned in the
-  `set-auth-token` response header at sign-in.
-- The TUI miner stores it with `Bun.secrets`. It MUST NOT write it to a config
-  file, environment dump, crash report, telemetry event, terminal output, or
-  shell history.
-- The token is transmitted only in `hello.payload.auth.bearer`, inside the TLS
-  session. It MUST NOT appear in the URL, query string, HTTP headers,
+- The secret is a **rig token** created in the dashboard by a signed-in user
+  and installed in one miner. Its shape is `gpr_<43 base64url characters>`
+  (32 random bytes); the pool stores only its SHA-256 hash and a display
+  prefix. The plaintext is shown once at creation or rotation.
+- The TUI miner stores it in a `0600` credential file (or an equivalent
+  operator-managed secret store). It MUST NOT write it to a config file,
+  environment dump, crash report, telemetry event, terminal output, or shell
+  history.
+- The token is transmitted only in `hello.payload.auth.rigToken`, inside the
+  TLS session. It MUST NOT appear in the URL, query string, HTTP headers,
   subprotocol, cookies, job fields, artifact URLs, or error details.
-- The pool validates the token with better-auth on connection. It MUST also
-  enforce expiry during a session; an expired token ends the session with
-  `AUTH_EXPIRED` and close `4002`.
-- Tokens are compared by the auth library using constant-time comparison where
-  applicable. GPP/1 implementations MUST NOT implement their own token
-  comparison.
-- Token rotation happens by re-authenticating and reconnecting. v1 has no
-  in-band refresh message.
-- A revoked or disabled account's live session MUST be terminated at the next
-  validation point: at minimum on the next provider interaction, and always
-  within the session revalidation interval configured by the pool.
+- The pool validates the token against the rig table on every new session
+  (SHA-256 lookup plus constant-time comparison) and updates `last_seen_at`.
+  An unknown, malformed, or revoked token is `AUTH_INVALID`; a valid token
+  whose owner lacks pool access is `AUTH_FORBIDDEN`. Validation happens before
+  `welcome` only.
+- Rig tokens do not expire on their own, and there is no in-session credential
+  expiry. `AUTH_EXPIRED` and `SESSION_EXPIRED` describe a pool session
+  lifetime or idle policy, not a credential TTL. There is no in-band refresh
+  message.
+- Rotation happens in the dashboard: issue a new token, replace the local
+  value, and reconnect. Revocation takes effect on the next handshake; to
+  terminate the live session of a revoked rig, the pool closes it explicitly
+  (`AUTH_INVALID`, `SESSION_REPLACED`, or a drain close).
 
 ### 2.2 Account model
 
-- better-auth username + password is the only sign-in method for GPP/1.
+- The dashboard uses better-auth username + password for people. The miner has
+  no login, session cookie, or username/password fallback on the mining path.
 - Username-only sign-up may use the synthetic email
   `<username>@id.glyph-pool.invalid`. This is an account implementation detail;
   it is never sent over GPP/1.
 - Turnstile/captcha and edge rate limits protect the web sign-in forms. They do
-  not replace WebSocket authentication: every WS connection presents a bearer
+  not replace WebSocket authentication: every WS connection presents a rig
   token.
-- Admin roles grant no additional GPP/1 capabilities in v1. An admin token is
-  still just a session token on the wire.
-- One active GPP/1 session per account. A new authenticated connection replaces
+- Admin roles grant no additional GPP/1 capabilities in v1. Admin sessions are
+  browser cookie sessions and never reach GPP/1.
+- One active GPP/1 session per user. A new authenticated connection replaces
   the old one (`SESSION_REPLACED`, close `4007`); this prevents token sharing
   from silently duplicating accounting and makes session ownership explicit.
 
 ### 2.3 Logging and memory
 
-- Never log the `Authorization` header, `hello.payload.auth`, cookies, query
-  strings containing tokens, or full WebSocket upgrade requests.
-- Redact `bearer`, `token`, `authorization`, `cookie`, `set-auth-token`,
-  `provider_key`, and `password` keys in structured logs.
+- Never log the `Authorization` header, `hello.payload.auth.rigToken`, cookies,
+  query strings containing tokens, or full WebSocket upgrade requests.
+- Redact `rigToken`, `token`, `authorization`, `cookie`, `provider_key`, and
+  `password` keys in structured logs.
 - Do not dump raw frames. If frame capture is required for debugging, it must
   be explicit, time-bounded, access-controlled, and disabled by default.
 - Miners should avoid keeping the token in long-lived strings where the
@@ -83,7 +89,7 @@ security, and browser session security (owned by the web application).
 | Replayed envelope `id` | Not a security boundary. `id` is for tracing only; no dedup or authorization depends on it. |
 | Replayed job/solution across epochs | Job includes epoch, anchor digest, identity public key (`seed`), and ULID identity; shares bind to those values. |
 | Clock manipulation | Business validity uses the pool receipt clock; `ts` is informational. Clock skew is reported but never trusted for deadline extension beyond the fixed grace window. |
-| Token replay from another host | TLS + token expiry + single active session + account revalidation. This is detection and blast-radius reduction, not prevention of a stolen valid token. |
+| Token replay from another host | TLS + rig revocation + single active session per user. This is detection and blast-radius reduction, not prevention of a stolen valid token. |
 
 `shareId` is not a capability. Knowing another miner's `shareId` does not let
 you claim its credit: the pool binds shares to the authenticated session and
@@ -137,7 +143,7 @@ Task artifacts are fetched by the miner, out of band.
 
 - Scheme MUST be `https`. Reject `http`, `file`, `ftp`, `data`, and custom
   schemes.
-- The URL MUST NOT contain `user:pass@` credentials or a bearer token in the
+- The URL MUST NOT contain `user:pass@` credentials or a rig token in the
   query. A short-lived signed URL MAY be used only if unavoidable; its lifetime
   must not exceed the job deadline, and it must not grant write access.
 - The pool SHOULD pin artifact URLs to its own R2/CDN hosts and reject provider
@@ -252,7 +258,8 @@ Edge rate limits are a second layer, not the only one.
 
 Forbidden in any log, trace, metric label, or error detail:
 
-- `auth.bearer`, `Authorization`, `Cookie`, `set-auth-token`, resume tokens;
+- `auth.rigToken`, `hello.payload.auth`, `Authorization`, `Cookie`, resume
+  tokens;
 - ANN bytes and solution bytes;
 - raw WebSocket frames;
 - provider API keys, provider hostnames, provider error bodies;
@@ -268,7 +275,8 @@ security logs and debug logs have different retention.
 
 The protocol supports these operator actions without a version change:
 
-- revoke all bearers for an account (auth layer);
+- revoke all rig tokens for an account (rig service) and all browser sessions
+  (auth layer);
 - invalidate resume tokens (session store);
 - close sessions with `AUTH_EXPIRED`, `AUTH_INVALID`, `SESSION_REPLACED`, or
   `SERVER_DRAINING`;
@@ -280,7 +288,8 @@ A miner must treat all of these as normal, typed outcomes rather than crashes.
 
 ## 14. Miner hardening checklist
 
-- [ ] Store the bearer only in `Bun.secrets`; never print it.
+- [ ] Store the rig token only in a `0600` file or an equivalent protected
+      secret store; never print it.
 - [ ] Verify TLS certificates; do not disable verification for convenience.
 - [ ] Enforce the frame-size and MessagePack profile limits.
 - [ ] Keep `shareId` stable across retries; never regenerate it to bypass a

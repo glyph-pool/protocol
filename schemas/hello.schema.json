@@ -49,16 +49,21 @@
     },
     "auth": {
       "type": "object",
-      "required": ["bearer"],
+      "required": ["rigToken"],
       "additionalProperties": false,
       "properties": {
-        "bearer": {
+        "rigToken": {
           "type": "string",
           "minLength": 1,
           "maxLength": 4096,
-          "description": "better-auth bearer token. Never log."
+          "description": "Opaque rig credential (gpr_...). Never log."
         }
       }
+    },
+    "accountingMode": {
+      "type": "string",
+      "enum": ["solo", "pplns"],
+      "description": "Requested accounting mode for the authenticated rig. Only written for the credential's own rig before welcome; absent keeps the pool's current effective mode."
     },
     "resume": {
       "type": "object",

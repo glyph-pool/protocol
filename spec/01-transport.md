@@ -1,4 +1,4 @@
-# 01 — Transport
+# 01: Transport
 
 Status: normative.
 
@@ -68,8 +68,9 @@ of each message, not its MessagePack byte layout:
 - MessagePack `bin` is a base64 string (standard alphabet, with padding) in
   JSON.
 - MessagePack integers are JSON numbers when within the IEEE-754 safe range and
-  decimal strings otherwise (notably `nonce` and 256-bit values are strings in
-  JSON).
+  decimal strings otherwise (notably `nonce`, scores, thresholds, credit, and
+  hashrates are strings in JSON). 32-byte values are base64 strings, never
+  integers.
 - MessagePack maps are JSON objects; absent optional fields are absent keys in
   both representations.
 
@@ -205,9 +206,9 @@ Application close codes:
 | `1003` | Unsupported data | Text frame or unsupported WebSocket subprotocol. | No, fix the client. |
 | `1009` | Message too big | Absolute frame limit exceeded. | No, fix the client. |
 | `1013` | Try again later | Temporary edge or capacity condition. | Yes, with backoff. |
-| `4000` | `AUTH_REQUIRED` | No bearer token supplied, or no `hello` within the handshake timeout. | No, sign in first. |
-| `4001` | `AUTH_INVALID` | Bearer token rejected (`AUTH_INVALID` or `AUTH_FORBIDDEN`). | No, re-authenticate or fix access. |
-| `4002` | `AUTH_EXPIRED` | Bearer token expired. | No, re-authenticate. |
+| `4000` | `AUTH_REQUIRED` | No rig token supplied, or no `hello` within the handshake timeout. | No, create or install a rig credential first. |
+| `4001` | `AUTH_INVALID` | Rig token rejected (`AUTH_INVALID` or `AUTH_FORBIDDEN`). | No, replace the rig credential or fix access. |
+| `4002` | `AUTH_EXPIRED` | Reserved for a pool session lifetime policy. Rig tokens do not expire by default. | No, reconnect with a fresh `hello` when the pool applies the policy. |
 | `4003` | `VERSION_UNSUPPORTED` | Envelope major or protocol version unsupported. | No, upgrade client. |
 | `4004` | `PROTOCOL_VIOLATION` | Malformed frame, duplicate keys, bad envelope, unknown required behavior. | No. |
 | `4005` | `RATE_LIMITED` | Session exceeded a hard rate limit. | Yes, after backoff. |
@@ -246,9 +247,9 @@ without changing the envelope or message semantics:
 - an HTTP request/response plus SSE binding for restrictive networks, with the
   same envelope bytes and explicit resume because responses are not full
   duplex;
-- inter-process bindings (Unix socket or stdio sidecar frames) for the TUI
-  miner's scorer sidecar. Those are **not** GPP/1 sessions and MUST NOT reuse
-  the `/gpp/v1` endpoint or the bearer auth rules.
+- local bindings between a miner and its scoring library or worker. Those are
+  **not** GPP/1 sessions and MUST NOT reuse the `/gpp/v1` endpoint or the rig
+  token auth rules.
 
 Any future binding MUST preserve: one envelope per transport message, the
 MessagePack profile, version/capability negotiation, share idempotency,

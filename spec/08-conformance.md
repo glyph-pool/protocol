@@ -1,4 +1,4 @@
-# 08 — Conformance
+# 08: Conformance
 
 Status: normative.
 
@@ -53,6 +53,11 @@ JSON object:
   and in the mandatory-vector table below.
 - Files are normative. Do not edit published bytes within a major; add a new
   fixture.
+- `welcome.rigId` and `welcome.userId` are optional additive identification
+  fields. `welcome.schema.json` accepts them, the canonical
+  `handshake-welcome` fixture omits them, and a miner MUST accept a welcome both
+  with and without them. Unrecognized `welcome` fields are ignored, so neither
+  presence nor absence is a conformance failure.
 
 `fixtures/index.json` lists every fixture, its spec version, and its SHA-256.
 
@@ -64,13 +69,13 @@ same JSON (if it claims a canonical encoder), and satisfy the assertion.
 
 | Fixture | Messages | Assertion |
 | --- | --- | --- |
-| `handshake-hello.json` | `hello` | Version, client identity, capabilities, auth, and optional resume are parsed; a missing or empty bearer is rejected `AUTH_REQUIRED`. |
+| `handshake-hello.json` | `hello` | Version, client identity, capabilities, auth, and optional resume are parsed; a missing or empty `auth.rigToken` is rejected `AUTH_REQUIRED`. |
 | `handshake-welcome.json` | `welcome` | Session ID, negotiated version, granted capabilities, heartbeat, resume token, resumed flag, and limits are accepted; a miner disables features not granted. |
 | `epoch.json` | `epoch` | Phase parsing; `closed`/`closing` accept no shares. |
-| `job.json` | `job` | ULID job ID, epoch, anchor, 32-byte identity public key in `seed`, parent tick/index/score/shift, 34,816-byte parent ANN (6,144 packed + 1,024 start + 27,648 LUT trits; base64 in JSON, `bin` on the wire), task descriptor, maximum-error thresholds, nonce range, and algorithm parse; ANN is not hex and not truncated. A decoder MUST also accept a legacy parent without `shift` and treat it as 0. |
+| `job.json` | `job` | ULID job ID, epoch, anchor, 32-byte identity public key in `seed`, parent tick/index/score/shift, 34,816-byte parent ANN (6,144 packed + 1,024 start + 27,648 LUT trits; base64 in JSON, `bin` on the wire), task descriptor, pool/network thresholds, nonce range, and algorithm parse; ANN is not hex and not truncated. A decoder MUST accept a legacy virtual-root parent without `shift` as 0; a legacy non-root parent without `shift` is invalid for depth-aware acceptance. |
 | `difficulty.json` | `difficulty` | Thresholds apply only to subsequent jobs; an issued job is unchanged. |
-| `share-verdict.json` | `share`, `verdict`, `verdict` | The 32-byte full Qubic nonce is in `solution`, the uint64 hint in `nonce`; pool verdict is `stage: "pool"`, `final: false`, has a score that is `<= job.thresholds.pool`; provider verdict is final, accepted, and carries credit. |
-| `duplicate.json` | `share`, `verdict` | Same `shareId` is retransmitted with a new envelope `id`; the returned verdict has `duplicate: true`, the same status/credit, and no double credit. |
+| `share-verdict.json` | `share`, `verdict`, `verdict` | The 32-byte full Qubic nonce is in `solution`, the uint64 hint in `nonce`; pool verdict is `stage: "pool"`, `final: false`, carries `score` and `shift`, and clears the floor (`shift > 0` or `score <= job.thresholds.pool`); provider verdict is final, accepted, carries the same `shift`, and carries credit. |
+| `duplicate.json` | `share`, `verdict` | Same `shareId` is retransmitted with a new envelope `id`; the returned verdict has `duplicate: true`, the same status/score/shift/credit, and no double credit. |
 | `stale-job.json` | `share`, `verdict` | A share for a retired job gets a final `stale` verdict with `reasonCode: "JOB_STALE"`, no score, no credit. |
 | `error.json` | `error` | `INVALID_PAYLOAD` is non-fatal, has `retryable: false`, references the offending envelope id, and carries only flat scalar `details`. |
 
@@ -142,8 +147,13 @@ Then drive a local implementation:
    job. The pool must reject a share before `welcome`.
 3. **Share** — feed `share`; expect a verdict. With two-stage granted, expect a
    provisional pool acceptance then a provider final. Without it, expect
-   exactly one final verdict. A score equal to `thresholds.pool` is accepted; a
-   score above it is a final `SCORE_ABOVE_THRESHOLD` rejection.
+   exactly one final verdict when the share resolves. A shift-0 score at or
+   below `thresholds.pool` is accepted; a shift-0 score above it is a final
+   `SCORE_ABOVE_THRESHOLD` rejection. A shifted child may exceed the ceiling,
+   but its shift MUST NOT exceed the task-data limit and, unless it is a root
+   child, it MUST strictly beat its parent re-rated on the child's task data.
+   Missing shift or parent-on-task rating yields retryable
+   `SCORER_UNAVAILABLE` and no recorded share.
 4. **Duplicate** — feed the same `shareId` again (new envelope id); expect
    `duplicate: true` and unchanged credit. Feed a different `shareId` with the
    same `(jobId, solution)`; expect a final stale verdict (`SHARE_DUPLICATE`).
@@ -176,7 +186,7 @@ fixtures invites accidental use:
 | MessagePack float in `score` | `INVALID_PAYLOAD`. |
 | Unknown `type` | `UNKNOWN_TYPE`, connection stays up. |
 | Unknown enum in `verdict.status` | `INVALID_PAYLOAD`; no credit. |
-| Missing `auth.bearer` | `AUTH_REQUIRED`, close `4000`. |
+| Missing `auth.rigToken` | `AUTH_REQUIRED`, close `4000`. |
 | Wrong major in `protocolVersion` | `VERSION_UNSUPPORTED`, close `4003`. |
 | `hashrate` without `gpp/hashrate-1` | `CAPABILITY_UNSUPPORTED`; no processing. |
 | Second `hello` on one connection | `PROTOCOL_VIOLATION`, close `4004`. |
@@ -184,7 +194,11 @@ fixtures invites accidental use:
 | Share after deadline + grace | Final stale verdict, `DEADLINE_PASSED`. |
 | Share for `(jobId, solution)` already used | Final stale verdict, `SHARE_DUPLICATE`. |
 | Solution not exactly 32 bytes for bpp9000 | `INVALID_PAYLOAD`; share is not recorded. |
-| Score above `thresholds.pool` | Final rejected verdict, `SCORE_ABOVE_THRESHOLD`, no credit. |
+| Shift-0 score above `thresholds.pool` | Final rejected verdict, `SCORE_ABOVE_THRESHOLD`, no credit. |
+| Child shift above the task-data shift limit | Final rejected verdict, `SHIFT_ABOVE_LIMIT`, no credit. |
+| Non-root child not better than its parent re-rated on the child's task data | Final rejected verdict, `PARENT_NOT_BEATEN`, no credit. |
+| Scorer omits the child shift or the parent-on-task rating | Retryable `SCORER_UNAVAILABLE`; share is not recorded, so the same `shareId` may be resent. |
+| Provider accepted but no on-chain commit within the reconciliation window | Final stale verdict, `PROVIDER_UNCOMMITTED`, no credit. |
 
 ## 7. Interoperability matrix
 
@@ -208,8 +222,9 @@ Run each cell with the fixture suite and a live harness.
   provider transcripts, plus assertions that no credit is fabricated during an
   outage.
 - Scorer numerical correctness. Fixtures assert that a score exists, is a
-  decimal, and any accepted vector satisfies `score <= thresholds.pool`; the
-  scorer's algorithm has its own conformance suite. The fixture solution is
+  decimal, that accepted vectors carry a `shift`, and that any accepted vector
+  either has `shift > 0` or satisfies `score <= thresholds.pool`; the scorer's
+  algorithm has its own conformance suite. The fixture solution is
   the 32-byte full Qubic nonce; provider submission of that nonce is not
   observable from the wire.
 - Rate-limit exact thresholds; only the behavior (typed error, retryability,
@@ -234,20 +249,21 @@ support is reported as a lower level or as a documented deviation, never as
 
 ## 10. Validation commands for this repository
 
-The repository itself is data-only. Its checks are:
+The repository itself is data plus one dependency-free script:
 
 ```sh
-# JSON syntax for schemas and fixtures
+# JSON syntax, schema/registry consistency, fixture index hashes, JSON Schema
+# validation, and canonical MessagePack hex.
+node scripts/validate.mjs
+
+# Shell fallbacks when Node is unavailable:
 jq empty schemas/*.json fixtures/*.json
-
-# YAML syntax (if any is added; Docker/CI manifests live in other repos)
-python3 -c 'import sys, yaml, glob; [yaml.safe_load(open(p)) for p in glob.glob("**/*.yml", recursive=True) + glob.glob("**/*.yaml", recursive=True)]'
-
-# Fixture integrity: index hashes match files
-# (see fixtures/index.json and the conformance harness in your implementation repo)
+cd fixtures && jq -r '.fixtures[] | "\(.sha256)  \(.file)"' index.json | sha256sum -c -
 ```
 
-JSON Schema meta-validation and fixture decoding are implementation-side
-checks; they SHOULD run in the pool's and miner's CI, not here. `bunx` may be
-used ad hoc (`bunx ajv-cli`, `bunx @msgpack/msgpack` in a scratch directory)
-without adding a package to this repository.
+`scripts/validate.mjs` uses only Node built-ins (Node 20+) and can also run
+under Bun. It validates this release's canonical vectors; an implementation
+MUST still decode the same vectors with its own decoder and run the behavioral
+self-test in §5. JSON Schema meta-validation against a full 2020-12 evaluator
+and implementation-specific negative tests remain implementation-side checks
+and SHOULD run in the pool's and miner's CI.

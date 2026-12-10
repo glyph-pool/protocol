@@ -1,4 +1,4 @@
-# 04 — Jobs, Shares, Verdicts, and Credit
+# 04: Jobs, Shares, Verdicts, and Credit
 
 Status: normative.
 
@@ -57,10 +57,13 @@ MUST close a session that sends shares for a malformed job it never issued.
 
 `job.parent` carries `tick`, `index`, `score`, `shift`, and `ann` bytes.
 
-- `parent.shift` is the parent's achieved shift. New jobs always carry it.
-  A legacy job that omits it is decoded as shift `0`; the virtual root always
-  has shift `0`. A child inherits the parent's shift, never decreases it, and
-  its shift MUST NOT exceed the anchor's task-data shift limit.
+- `parent.shift` is the parent's achieved shift. New jobs always carry it. A
+  legacy job may omit it only when the parent is the virtual root
+  `(0, 4294967295)`, where it means shift `0`. A legacy non-root parent without
+  `shift` cannot support depth-aware acceptance; the pool MUST re-issue or
+  reject it rather than assume a shift. A child inherits the parent's shift,
+  never decreases it, and its shift MUST NOT exceed the anchor's task-data
+  shift limit.
 - `parent.tick`/`parent.index` are the absolute provider tree reference
   `(selfTick, selfSolutionIndexInTick)`. The only root reference is
   `(0, 4294967295)`; any other tick-0 index is not a root and will fail parent
@@ -106,8 +109,8 @@ Rules:
 
 1. The pool MUST NOT inline task bytes in a job. Task data is always fetched
    out of band.
-2. The URL MUST be `https`. The pool MUST NOT embed credentials, bearer
-   tokens, provider API keys, or signed URLs that outlive the job deadline in
+2. The URL MUST be `https`. The pool MUST NOT embed credentials, rig tokens,
+   provider API keys, or signed URLs that outlive the job deadline in
    `artifactUrl`. A stateless CDN/R2 URL is preferred.
 3. The miner MUST verify the downloaded byte length equals `sizeBytes` and the
    SHA-256 equals `artifactSha256` before using the data. On mismatch it MUST
@@ -131,14 +134,14 @@ Rules:
 
 - A bpp9000 score is an **unsigned error count**: lower is better. Ranking is
   higher shift first, then lower error.
-- The frame-0 floor is `shift > 0 || score <= threshold`. A shifted child with
+- The frame-0 floor is `shift > 0 || score <= thresholds.pool`. A shifted child with
   an error above the threshold is still acceptable; a shift-0 child must be at
-  or below the threshold. `score <= threshold` alone is not the acceptance rule.
+  or below the threshold. `score <= thresholds.pool` alone is not the acceptance rule.
 - A non-root child MUST strictly beat its parent **re-rated on the child's task
   data**: higher shift wins, and at equal shift lower error wins. If the pool
   cannot obtain that parent rating, it MUST fail closed and MUST NOT submit.
-- `job.thresholds.pool` is the maximum error count for a share to be accepted
-  for accounting.
+- `job.thresholds.pool` is the frame-0 error ceiling: a shift-0 share must
+  score at or below it, while a shifted child may exceed it.
 - `job.thresholds.network` is the maximum error count for a network solution.
 - Both are decimal integer strings > 0, up to 78 digits. They are compared as
   arbitrary-precision unsigned integers, never as floats or JS numbers.
@@ -209,51 +212,65 @@ than issue work it cannot validate.
 The pool processes a `share` in this order. Each step may end in a typed error
 or a final verdict.
 
-1. **Transport and envelope** — binary frame, valid MessagePack, valid
+1. **Transport and envelope**: binary frame, valid MessagePack, valid
    envelope, `type: "share"`, size ≤ 131072. Failures close the connection
    (`PROTOCOL_VIOLATION`, `FRAME_TOO_LARGE`).
-2. **Session state** — authenticated session, `welcome` sent. A share before
+2. **Session state**: authenticated session, `welcome` sent. A share before
    `welcome` is `PROTOCOL_VIOLATION`.
-3. **Capability and payload** — `share` is baseline; validate the payload
+3. **Capability and payload**: `share` is baseline; validate the payload
    schema. Invalid payload → `INVALID_PAYLOAD` (not recorded, no verdict).
-4. **Idempotency** — if `shareId` was decided or is pending, return the stored
+4. **Idempotency**: if `shareId` was decided or is pending, return the stored
    verdict (or wait for it) with `duplicate: true`. Do not re-score. This check
    happens before job lookup, currency, and deadline so a retransmission still
    returns its stored verdict across reconnects and job retirement; it also
    rejects reuse of a `shareId` with different content.
-5. **Job lookup** — `jobId` must be known to this session or retained by the
+5. **Job lookup**: `jobId` must be known to this session or retained by the
    pool. Unknown → `JOB_UNKNOWN`; no verdict, no credit.
-6. **Currency and deadline** — job must be current, epoch in `mining`, receipt
+6. **Currency and deadline**: job must be current, epoch in `mining`, receipt
    within deadline + grace. Failures produce a final `stale` verdict with
    `JOB_STALE` / `JOB_CANCELLED` / `JOB_EXPIRED` / `DEADLINE_PASSED`.
-7. **Bounds and shape** — nonce hint in range, solution exactly 32 bytes for
+7. **Bounds and shape**: nonce hint in range, solution exactly 32 bytes for
    bpp9000. Failures are `NONCE_OUT_OF_RANGE` / `INVALID_PAYLOAD`.
-8. **Solution uniqueness** — if `(jobId, sha256(solution))` was already claimed
+8. **Solution uniqueness**: if `(jobId, sha256(solution))` was already claimed
    with a different `shareId`, reject with a final `stale` verdict,
    `SHARE_DUPLICATE`.
-9. **Anchor binding** — recompute against the stored job; mismatch is
+9. **Anchor binding**: recompute against the stored job; mismatch is
    `ANCHOR_MISMATCH`.
-10. **Scorer** — submit the job identity public key, epoch mining seed from the
+10. **Scorer**: submit the job identity public key, epoch mining seed from the
     verified artifact, and the full 32-byte `solution` to the scorer. If it is
     unavailable, do not record the share; return `SCORER_UNAVAILABLE`
     (retryable) and let the miner resend the same `shareId`. An unscored share
     MUST NOT be accepted.
-11. **Pool threshold** — error count above `thresholds.pool` →
-    `SCORE_ABOVE_THRESHOLD`, final rejection. Equality passes.
-12. **Provisional verdict** — if `gpp/two-stage-verdict-1` is granted and the
-    share passes the pool threshold, send `stage: "pool"`, `status:
-    "accepted"`, `final: false`, with `score`. The share is now pending
+11. **Local depth gate**: the pool applies the full acceptance rule before
+    recording an accepted share: the child clears the frame-0 floor
+    (`shift > 0 || score <= thresholds.pool`), its shift does not exceed the
+    anchor's task-data shift limit, and a non-root child strictly beats its
+    parent re-rated on the child's task data (higher shift, then lower error).
+    A root child is exempt from the improvement rule. A missing child shift, a
+    missing task-data shift limit, or a missing parent-on-task rating is a
+    scorer failure, not a share rejection: the pool fails closed, records no
+    share, and returns retryable `SCORER_UNAVAILABLE` so the miner resends the
+    same `shareId`. A failed floor, over-limit shift, or non-improving child is
+    a final rejection with `SCORE_ABOVE_THRESHOLD`, `SHIFT_ABOVE_LIMIT`, or
+    `PARENT_NOT_BEATEN`.
+12. **Provisional verdict**: if `gpp/two-stage-verdict-1` is granted and the
+    share passes the depth gate, send `stage: "pool"`, `status: "accepted"`,
+    `final: false`, with `score` and `shift`. The share is now pending
     provider confirmation; its credit is pending, not final.
-13. **Provider submission** — submit the full 32-byte `solution` as the
-    provider nonce with an idempotency key derived from `shareId`. Never send
-    the uint64 hint as the nonce and never truncate the solution. The provider
-    may return accepted, rejected, stale, or transient failure. Provider
-    requests MUST be retried according to [`05-errors.md`](05-errors.md), not
-    by asking the miner to resubmit (the share is already recorded).
-14. **Final verdict** — map the provider decision to a final `verdict` with
-    `stage: "provider"`. This fixes credit. If the provider is temporarily
-    unavailable, the pool keeps the share non-final and retries; it MUST NOT
-    fabricate an acceptance or a rejection caused solely by the outage.
+13. **Provider submission**: submit the full 32-byte `solution` as the
+    provider nonce with a durable idempotency key derived from the immutable
+    submit payload. Never send the uint64 hint as the nonce and never truncate
+    the solution. The provider may return accepted, rejected, stale, pending,
+    or transient failure. Provider requests MUST be retried according to
+    [`05-errors.md`](05-errors.md), not by asking the miner to resubmit (the
+    share is already recorded).
+14. **Final verdict**: map the provider decision to a final `verdict` with
+    `stage: "provider"`. Provider acceptance is provisional until the solution
+    has an on-chain commit; the pool holds the share non-final until that
+    commit or an explicit epoch-close reconciliation is observed. Only then is
+    credit fixed. If the provider is temporarily unavailable, the pool keeps
+    the share non-final and retries; it MUST NOT fabricate an acceptance or a
+    rejection caused solely by the outage.
 
 Without `gpp/two-stage-verdict-1`, steps 12 and 14 collapse: the pool sends no
 provisional verdict and sends exactly one final verdict when the share is
@@ -262,7 +279,9 @@ resolved. Local rejections are still final at pool stage.
 ## 10. Idempotency and duplicate handling
 
 The client generates `shareId` as UUIDv7 at share creation time. It MUST be
-stable across retransmissions, including across reconnects.
+stable across retransmissions, including across reconnects. Idempotency is
+scoped to one authenticated user: a `shareId` chosen by another user is an
+independent record and never resolves across accounts.
 
 | Situation | Pool behavior |
 | --- | --- |
@@ -277,7 +296,7 @@ stable across retransmissions, including across reconnects.
 Dedup retention: the pool MUST retain share verdicts at least until
 `job.deadline + grace + 10 minutes`, and SHOULD retain them for the whole
 epoch. A pool restart MUST NOT cause a duplicate share to be credited twice;
-durable dedup is required for `shareId`.
+durable dedup is required for each `(userId, shareId)` pair.
 
 A resend is not a new share. Miners MUST NOT invent a new `shareId` to "retry"
 a share whose verdict was lost; they resend the original, and the pool replays
@@ -291,10 +310,18 @@ The pool re-scores every accepted share with the scorer. The pool-stage verdict
 is based solely on its own job record, verified artifacts, and the scorer's
 result:
 
-- above `thresholds.pool` → `rejected` / `SCORE_ABOVE_THRESHOLD`, final;
+- shift-0 score above `thresholds.pool` → `rejected` /
+  `SCORE_ABOVE_THRESHOLD`, final; a shifted child above that ceiling is still
+  eligible;
+- shift above the task-data limit → `rejected` / `SHIFT_ABOVE_LIMIT`, final;
+  a non-root child that does not strictly beat its parent re-rated on the
+  child's task data → `rejected` / `PARENT_NOT_BEATEN`, final;
+- missing child shift, missing shift limit, or missing parent-on-task rating
+  → no verdict and no record; return retryable `SCORER_UNAVAILABLE`, because
+  the share cannot be proven acceptable;
 - invalid solution → `rejected` / `SHARE_INVALID`, final;
 - stale/deadline/duplicate → `stale` with the matching reason, final;
-- otherwise accepted, provisional (or single final when two-stage is off).
+- otherwise accepted, provisional (or a single provider-final when two-stage is off).
 
 A provisional acceptance is not a promise of credit. The miner MUST display it
 as pending.
@@ -305,14 +332,25 @@ The provider's answer is authoritative. The pool maps it as follows:
 
 | Provider outcome | GPP `status` | `reasonCode` | Credit |
 | --- | --- | --- | --- |
-| Accepted | `accepted` | absent | Granted, `credit` set |
-| Rejected | `rejected` | `PROVIDER_REJECTED` | Zero |
-| Stale | `stale` | `PROVIDER_STALE` | Zero |
-| Transient failure | no final verdict yet | — | Pending; retry server-side |
+| Accepted and on-chain | `accepted` | absent | Granted, `credit` set |
+| Accepted, not yet on-chain | no final verdict yet | absent | Held pending in `accepted_uncommitted` |
+| Duplicate submission | `rejected` | `SHARE_DUPLICATE` | Zero |
+| Bad or pre-epoch anchor | `rejected` or `stale` | `ANCHOR_MISMATCH` | Zero |
+| Above the provider threshold | `rejected` | `SCORE_ABOVE_THRESHOLD` | Zero |
+| Expired, parent gone, or epoch not mining | `stale` | `PROVIDER_STALE` | Zero |
+| Any other rejection | `rejected` | `PROVIDER_REJECTED` | Zero |
+| Receipt expired | `stale` | `DEADLINE_PASSED` | Zero |
+| Uncommitted timeout | `stale` | `PROVIDER_UNCOMMITTED` | Zero |
+| Transient failure | no final verdict yet | n/a | Pending; retry server-side |
+
+Provider verdict spellings are implementation details: the pool maps them to
+these registered reason codes and MUST NOT forward a raw provider code or
+message to the miner.
 
 A provider rejection overrides a pool acceptance. A provider acceptance with a
 pool score above the pool threshold MUST be treated as a pool bug and
-investigated: the share was already submitted, so credit follows the provider.
+investigated: the share was already submitted, so credit follows the provider
+once the on-chain commit or epoch-close reconciliation confirms it.
 The protocol exposes both `score` (pool re-score) and `provider.status` so the
 discrepancy is visible.
 
@@ -333,12 +371,13 @@ unknown verdict into credit.
 
 ## 12. Credit accounting
 
-Credit has three states:
+Credit has four states:
 
 | State | Source | Counted as final? |
 | --- | --- | --- |
 | Pending | Provisional pool-stage acceptance, waiting for provider. | No. |
-| Final | Provider-stage `accepted` verdict with `credit`. | Yes. |
+| Held | Provider accepted but no on-chain commit yet. | No. |
+| Final | Provider-stage `accepted` verdict after on-chain commit or explicit reconciliation, with `credit`. | Yes. |
 | Rejected / stale | Any final non-accepted verdict. | No; zero. |
 
 Rules:
@@ -346,17 +385,23 @@ Rules:
 - Only provider-final accepted shares grant credit. Duplicate verdicts and
   provisional verdicts never grant credit.
 - `verdict.credit` is the credit for that share; `credit.creditedScore` is the
-  epoch sum; `credit.pendingScore` is the sum of provider-supplied pending credit
-  for accepted shares not yet final. A pool score is an error count and MUST NOT
-  be summed into credit.
+  epoch sum; `credit.creditedShift` is the sum of shifts for final credited
+  shares and MAY be omitted when zero; `credit.pendingScore` is the credit held
+  for accepted shares not yet provider-final. A pool that cannot estimate
+  provider credit reports `"0"`. A pool score is an error count and MUST NOT be
+  summed into credit.
 - Credit is an accounting unit (`unit: "score"`), not Qubic, not a token, and
-  not an on-chain balance. Payouts and balances are provider concerns.
+  not an on-chain balance. Payout execution is outside GPP/1: it belongs to the
+  pool ledger and external settlement, never to the provider API.
 - The pool MUST NOT finalize an accepted share as rejected because of a
   provider outage. It retries the provider, keeps the share pending, and
   surfaces `PROVIDER_UNAVAILABLE` / `PROVIDER_DEGRADED` errors.
 - Credit snapshots are monotonic within an epoch for a given share: once a
   final accepted verdict exists, later `credit` messages may only increase
   totals, never retract that share.
+- A share accepted by the provider without an on-chain commit is not credited.
+  The pool polls the provider receipt and finalizes accepted only after
+  `onchain` is present, or through an explicit epoch-close reconciliation.
 - A new epoch resets per-epoch credit. Final credit from a previous epoch is
   never rewritten by the new epoch's snapshots.
 
@@ -384,24 +429,25 @@ the provider's answer.
 
 ## 14. Worked examples
 
-- **Normal acceptance** — `fixtures/share-verdict.json`: share is scored,
+- **Normal acceptance**: `fixtures/share-verdict.json`: share is scored,
   provisional pool acceptance (`final: false`), then provider-final acceptance
   with `credit`.
-- **Duplicate** — `fixtures/duplicate.json`: the same `shareId` is resent with
+- **Duplicate**: `fixtures/duplicate.json`: the same `shareId` is resent with
   a new envelope `id`; the pool returns the stored final verdict with
   `duplicate: true` and no additional credit.
-- **Stale job** — `fixtures/stale-job.json`: a share references a retired
+- **Stale job**: `fixtures/stale-job.json`: a share references a retired
   `jobId`; the pool returns a final `stale` verdict with reason `JOB_STALE`,
   without scoring.
-- **Malformed share** — `fixtures/error.json`: an `INVALID_PAYLOAD` error
+- **Malformed share**: `fixtures/error.json`: an `INVALID_PAYLOAD` error
   references the offending envelope; no verdict is produced because the share
   was never recorded.
 
 ## 15. Requirements summary
 
 - Pool: one job record per `jobId`, immutable fields, durable dedup by
-  `shareId` and unique `(jobId, sha256(solution))`, full 32-byte solution to the
-  scorer/provider, scorer re-score for every acceptance,
+  `(userId, shareId)` and unique `(jobId, sha256(solution))`, full 32-byte solution to the
+  scorer/provider, scorer re-score for every acceptance, depth-aware acceptance
+  (`shift`, shift limit, parent re-rated on the child's task data),
   provider-authoritative final verdict, no fabricated credit.
 - Miner: stable `shareId` per share, nonce-hint range respect, full 32-byte
   Qubic nonce as `solution`, artifact verification (including the epoch

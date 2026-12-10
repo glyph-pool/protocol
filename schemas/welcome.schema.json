@@ -90,6 +90,18 @@
           "maximum": 30000
         }
       }
+    },
+    "rigId": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 128,
+      "description": "Optional authenticated rig identity. Informational; never an authorization token."
+    },
+    "userId": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 128,
+      "description": "Optional owner of the authenticated rig. Informational only."
     }
   }
 }

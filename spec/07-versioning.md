@@ -1,4 +1,4 @@
-# 07 — Versioning and Compatibility
+# 07: Versioning and Compatibility
 
 Status: normative.
 
@@ -83,7 +83,7 @@ Not allowed in a minor (requires major):
 The following enums are **closed** in major 1: `type`, `epoch.phase`,
 `job_cancel.reason`, `verdict.status`, `verdict.stage`,
 `verdict.provider.status`, `hashrate` device shape, `hello.client.platform`,
-`hello.client.arch`, and close codes.
+`hello.client.arch`, `hello.accountingMode`, and close codes.
 
 - A receiver MUST reject an unknown value in a closed enum with
   `INVALID_PAYLOAD` (or `PROTOCOL_VIOLATION` for the envelope `type`).

@@ -41,12 +41,12 @@
       "type": "integer",
       "minimum": 0,
       "maximum": 168,
-      "description": "Child shift from the pool re-score. Acceptance uses it with the score; a shift above 0 clears the frame-0 threshold."
+      "description": "Child shift from the pool re-score; required when status is accepted. A shift above 0 clears the frame-0 threshold."
     },
     "credit": {
       "type": "string",
       "pattern": "^(0|[1-9][0-9]{0,77})$",
-      "description": "Credit awarded by the provider for this share. Only on provider-stage accepted verdicts."
+      "description": "Credit awarded for this share; required on provider-stage accepted verdicts and absent otherwise."
     },
     "provider": {
       "type": "object",
@@ -79,7 +79,7 @@
         "properties": { "status": { "const": "accepted" } },
         "required": ["status"]
       },
-      "then": { "required": ["score"] }
+      "then": { "required": ["score", "shift"] }
     },
     {
       "if": {
