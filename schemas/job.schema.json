@@ -79,7 +79,7 @@
           "type": "integer",
           "minimum": 0,
           "maximum": 168,
-          "description": "Parent's achieved shift. New jobs always set it. Absent only on a legacy virtual-root parent, where it means 0; a non-root parent without shift cannot support depth-aware acceptance."
+          "description": "Parent's achieved shift. New jobs always set it. A non-root parent without it cannot support depth-aware acceptance and is invalid. Absent only on a legacy virtual-root parent, where it means 0; a virtual-root parent's shift is always 0."
         },
         "ann": {
           "type": "string",
@@ -88,7 +88,25 @@
           "maxLength": 46424,
           "description": "Parent ANN, exactly 34,816 bytes (46,424 base64 characters in JSON). Never hex, never truncated, never repacked. Test vectors declare the same length via metadata.annBytes."
         }
-      }
+      },
+      "allOf": [
+        {
+          "description": "A virtual-root parent (tick 0, index 4294967295) has shift 0 and MAY omit it for legacy jobs; every other parent MUST carry shift.",
+          "if": {
+            "properties": {
+              "tick": { "const": 0 },
+              "index": { "const": 4294967295 }
+            },
+            "required": ["tick", "index"]
+          },
+          "then": {
+            "properties": {
+              "shift": { "const": 0 }
+            }
+          },
+          "else": { "required": ["shift"] }
+        }
+      ]
     },
     "task": {
       "type": "object",
@@ -111,9 +129,9 @@
         },
         "artifactUrl": {
           "type": "string",
-          "pattern": "^https://[^\\s]+$",
+          "pattern": "^https://(?![^/?#]*@)[^\\s]+$",
           "maxLength": 2048,
-          "description": "HTTPS artifact URL. No credentials or long-lived signatures."
+          "description": "HTTPS artifact URL. The authority MUST NOT contain userinfo credentials; no long-lived signatures."
         },
         "artifactSha256": {
           "type": "string",

@@ -59,11 +59,13 @@ MUST close a session that sends shares for a malformed job it never issued.
 
 - `parent.shift` is the parent's achieved shift. New jobs always carry it. A
   legacy job may omit it only when the parent is the virtual root
-  `(0, 4294967295)`, where it means shift `0`. A legacy non-root parent without
-  `shift` cannot support depth-aware acceptance; the pool MUST re-issue or
-  reject it rather than assume a shift. A child inherits the parent's shift,
-  never decreases it, and its shift MUST NOT exceed the anchor's task-data
-  shift limit.
+  `(0, 4294967295)`, where it means shift `0`; the virtual root's shift is
+  always `0` and a root reference with any other shift is invalid. Every
+  non-root parent MUST carry `shift`; a legacy non-root parent without it
+  cannot support depth-aware acceptance, so the pool MUST re-issue or reject
+  it rather than assume a shift. A child inherits the parent's shift, never
+  decreases it, and its shift MUST NOT exceed the anchor's task-data shift
+  limit.
 - `parent.tick`/`parent.index` are the absolute provider tree reference
   `(selfTick, selfSolutionIndexInTick)`. The only root reference is
   `(0, 4294967295)`; any other tick-0 index is not a root and will fail parent

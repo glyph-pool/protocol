@@ -246,9 +246,11 @@ or threshold means a new `jobId`. See
 
 `parent`: `tick` (uint64), `index` (uint32), `score` (decimal), `shift`
 (integer 0–168, required on new jobs), `ann` (bytes, exactly 34,816). A legacy
-job may omit `shift` only for the virtual root, where it means 0; a non-root
-parent without `shift` cannot support depth-aware acceptance and the pool MUST
-re-issue or reject it. `ann` is the canonical provider parent layout: 6,144 bytes of
+job may omit `shift` only for the virtual root `(tick 0, index 4294967295)`,
+where it means 0; a virtual-root parent always has shift 0, so any other root
+shift is invalid. Every non-root parent MUST carry `shift`; a non-root parent
+without it cannot support depth-aware acceptance and the pool MUST re-issue or
+reject it. `ann` is the canonical provider parent layout: 6,144 bytes of
 packed data (1024×3×2), 1,024 start trits, and 27,648 LUT trits (1024×27). It is
 opaque on the wire: miners MUST NOT interpret, convert, pad, truncate, repack,
 or re-encode it, and the pool MUST NOT convert layouts in TypeScript or any

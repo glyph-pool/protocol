@@ -5,6 +5,35 @@ All notable protocol changes are recorded here. The protocol version follows
 carried in the integer field `v`; this changelog tracks the specification
 release, not the implementation release of any consumer.
 
+## Unreleased
+
+Fixes and conformance checks that do not change any published fixture bytes.
+
+- `job.schema.json` now encodes the prose rule for `parent.shift`: a
+  virtual-root parent (tick 0, index 4294967295) has shift 0 and may omit it
+  for legacy jobs; every non-root parent requires it. A root reference with a
+  nonzero shift is invalid.
+- `verdict.schema.json` now encodes the finality table: a pool-stage
+  acceptance is provisional, pool-stage local rejections are final, and every
+  provider-stage verdict is final. Credit is accepted only on a
+  provider-stage accepted verdict, so provisional and non-accepted verdicts
+  cannot carry it.
+- `job.schema.json` rejects an `artifactUrl` whose authority carries userinfo
+  credentials (`user:pass@`), as required by the artifact-security rules.
+- `welcome.schema.json` requires the negotiated `protocolVersion` to be
+  `1.<minor>.0`, never a different major and never a nonzero patch.
+- `scripts/validate.mjs` now checks message directions against the registry,
+  fixture `metadata.annBytes`, index `covers`/`mandatory` against the fixtures
+  and the mandatory-vector table, and non-canonical-but-valid MessagePack
+  widths. It also constructs envelope, payload, and MessagePack negatives in
+  memory, never as fixture files, and enforces the cross-field rules JSON
+  Schema cannot express (job deadline order, epoch order, heartbeat ratio,
+  uint64 decimal bounds, unique hashrate device ids, provider-status
+  agreement, and resume-token/capability parity). Constructed schema negatives,
+  including unknown fields, check
+  published-vector integrity; they do not change the wire rule that receivers
+  ignore unknown fields.
+
 ## 1.0.0-draft.1 — 2026-12-09
 
 Initial draft of Glyph Pool Protocol, version 1 (GPP/1).

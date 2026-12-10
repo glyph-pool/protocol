@@ -224,9 +224,11 @@ artifact URLs. Do not log raw frames in production.
   parent that can still advance the frame (`parent.shift < taskData.shiftLimit`)
   and rank by higher shift, then lower error. Use the virtual root only to
   bootstrap an empty tree or as an explicit exploration decision.
-- Set `parent.shift` on every new job. Reject a parent whose shift exceeds the
-  anchor shift limit or whose ANN is unavailable, the wrong length, or bound to
-  a different tick/index/epoch.
+- Set `parent.shift` on every new job. Only a legacy virtual-root parent
+  (`tick` 0, `index` 4294967295) may omit it, where it means 0; never infer 0
+  for a non-root parent. Reject a parent whose shift exceeds the anchor shift
+  limit or whose ANN is unavailable, the wrong length, or bound to a different
+  tick/index/epoch.
 - Never compute an anchor from a Qubic node; there is no node access.
 - Use provider SSE with `Last-Event-ID` resume for context/phase/events. Use
   `ETag`/`If-None-Match` for context fetches and treat `304` as unchanged. Poll

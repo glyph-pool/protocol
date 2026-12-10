@@ -72,7 +72,7 @@ same JSON (if it claims a canonical encoder), and satisfy the assertion.
 | `handshake-hello.json` | `hello` | Version, client identity, capabilities, auth, and optional resume are parsed; a missing or empty `auth.rigToken` is rejected `AUTH_REQUIRED`. |
 | `handshake-welcome.json` | `welcome` | Session ID, negotiated version, granted capabilities, heartbeat, resume token, resumed flag, and limits are accepted; a miner disables features not granted. |
 | `epoch.json` | `epoch` | Phase parsing; `closed`/`closing` accept no shares. |
-| `job.json` | `job` | ULID job ID, epoch, anchor, 32-byte identity public key in `seed`, parent tick/index/score/shift, 34,816-byte parent ANN (6,144 packed + 1,024 start + 27,648 LUT trits; base64 in JSON, `bin` on the wire), task descriptor, pool/network thresholds, nonce range, and algorithm parse; ANN is not hex and not truncated. A decoder MUST accept a legacy virtual-root parent without `shift` as 0; a legacy non-root parent without `shift` is invalid for depth-aware acceptance. |
+| `job.json` | `job` | ULID job ID, epoch, anchor, 32-byte identity public key in `seed`, parent tick/index/score/shift, 34,816-byte parent ANN (6,144 packed + 1,024 start + 27,648 LUT trits; base64 in JSON, `bin` on the wire), task descriptor, pool/network thresholds, nonce range, and algorithm parse; ANN is not hex and not truncated. A decoder MUST accept a legacy virtual-root parent without `shift` as 0; a legacy non-root parent without `shift`, and any virtual-root parent with a nonzero `shift`, are invalid. |
 | `difficulty.json` | `difficulty` | Thresholds apply only to subsequent jobs; an issued job is unchanged. |
 | `share-verdict.json` | `share`, `verdict`, `verdict` | The 32-byte full Qubic nonce is in `solution`, the uint64 hint in `nonce`; pool verdict is `stage: "pool"`, `final: false`, carries `score` and `shift`, and clears the floor (`shift > 0` or `score <= job.thresholds.pool`); provider verdict is final, accepted, carries the same `shift`, and carries credit. |
 | `duplicate.json` | `share`, `verdict` | Same `shareId` is retransmitted with a new envelope `id`; the returned verdict has `duplicate: true`, the same status/score/shift/credit, and no double credit. |
@@ -80,9 +80,10 @@ same JSON (if it claims a canonical encoder), and satisfy the assertion.
 | `error.json` | `error` | `INVALID_PAYLOAD` is non-fatal, has `retryable: false`, references the offending envelope id, and carries only flat scalar `details`. |
 
 Advisory vectors: `hashrate.json`, `credit.json`, `stats.json`,
-`job-cancel.json`, `ping.json`, `pong.json`, `close.json`. They are normative
-for implementations that claim the corresponding message or capability, but
-are not required for Level A/B baseline certification.
+`job-cancel.json`, `ping.json`, `pong.json`, `close.json`, and
+`handshake-hello-accounting-mode.json`. They are normative for implementations
+that claim the corresponding message, field, or capability, but are not
+required for Level A/B baseline certification.
 
 `job.json` is intentionally larger than the other vectors: it carries the full
 34,816-byte ANN so implementations verify the exact production length and the
@@ -135,6 +136,16 @@ for fixture in fixtures:
     validate(message.message, envelope.schema.json)
     validate(message.message.payload, schemas/message.payloadSchema)
 ```
+
+`scripts/validate.mjs` also constructs the envelope, payload, and MessagePack
+negatives from §6 that are expressible without a live implementation, and
+asserts each is rejected; malformed bytes are never shipped as fixtures. It
+checks the cross-field constraints JSON Schema cannot express — job deadline
+order, epoch order, heartbeat ratio, uint64 decimal bounds, unique hashrate
+device ids, provider-status agreement, and resume-token/capability parity —
+the same way. Some constructed cases exercise release-pinned schema rules such
+as `additionalProperties: false`; those are vector-integrity checks, not a
+receiver's wire-rejection rule (§18 of [`03-messages.md`](03-messages.md)).
 
 Then drive a local implementation:
 
@@ -252,8 +263,9 @@ support is reported as a lower level or as a documented deviation, never as
 The repository itself is data plus one dependency-free script:
 
 ```sh
-# JSON syntax, schema/registry consistency, fixture index hashes, JSON Schema
-# validation, and canonical MessagePack hex.
+# JSON syntax, schema/registry/direction consistency, fixture index hashes,
+# JSON Schema validation, canonical MessagePack hex, constructed negative
+# vectors, and the cross-field constraints JSON Schema cannot express.
 node scripts/validate.mjs
 
 # Shell fallbacks when Node is unavailable:

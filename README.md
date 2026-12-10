@@ -138,8 +138,9 @@ This repository has no runtime and no build step. Consumers use:
 ## Validation
 
 ```sh
-# Dependency-free repository check: JSON syntax, schema/registry consistency,
-# fixture index hashes, JSON Schema validation, and canonical MessagePack hex.
+# Dependency-free repository check: JSON syntax, schema/registry/direction
+# consistency, fixture index hashes, JSON Schema validation, canonical
+# MessagePack hex, constructed negative vectors, and cross-field constraints.
 node scripts/validate.mjs
 
 # Equivalent shell checks when Node is unavailable:

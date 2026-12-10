@@ -7,10 +7,14 @@
  * It validates:
  * - every schema and fixture parses as JSON;
  * - schema $id/$schema values and the message registry agree with the files;
+ * - fixture directions match the registry;
  * - every fixture envelope/payload validates against its named JSON Schema;
- * - fixture index hashes and the indexed file set are exact;
+ * - cross-field rules JSON Schema cannot express, and fixture metadata;
+ * - fixture index hashes, covers, mandatory flags, and file set are exact;
  * - each msgpack.hex is the canonical MessagePack encoding of the fixture JSON
- *   projection.
+ *   projection, while valid non-canonical widths still decode;
+ * - constructed negative envelope, payload, and MessagePack inputs are
+ *   rejected (never stored as fixture files).
  *
  * The JSON Schema evaluator below intentionally supports only the keywords used
  * by this repository. It is not a general-purpose validator.
@@ -26,6 +30,9 @@ const FIXTURE_DIR = join(ROOT, "fixtures");
 const SPEC_DIR = join(ROOT, "spec");
 const MAX_FRAME_BYTES = 262_144;
 const ULID = /^[0-9A-HJKMNP-TV-Z]{26}$/;
+const UINT64_MAX = (1n << 64n) - 1n;
+const UINT64_DECIMAL = /^(0|[1-9][0-9]{0,19})$/;
+const ANN_BYTES = 34_816;
 
 const errors = [];
 function fail(message) {
@@ -187,6 +194,114 @@ function validate(schema, value, path = "$") {
     }
   }
 
+  return found;
+}
+
+/* -------------------------------------------------------------------------- */
+/* Cross-field constraints JSON Schema 2020-12 cannot express                 */
+/* -------------------------------------------------------------------------- */
+
+function isUint64Decimal(value) {
+  return (
+    typeof value === "string" && UINT64_DECIMAL.test(value) && BigInt(value) <= UINT64_MAX
+  );
+}
+
+/**
+ * Applies the normative constraints that are stated in prose and repeated as
+ * cross-field notes in the schemas but are outside the JSON Schema keyword
+ * set (comparisons between fields, big-integer bounds, value uniqueness).
+ */
+function semanticErrors(type, payload) {
+  if (!payload || typeof payload !== "object" || Array.isArray(payload)) return [];
+  const found = [];
+
+  switch (type) {
+    case "welcome": {
+      const heartbeat = payload.heartbeat;
+      if (
+        heartbeat &&
+        typeof heartbeat === "object" &&
+        Number.isInteger(heartbeat.intervalMs) &&
+        Number.isInteger(heartbeat.timeoutMs) &&
+        heartbeat.timeoutMs < heartbeat.intervalMs * 2
+      ) {
+        found.push("heartbeat.timeoutMs must be at least 2 x heartbeat.intervalMs");
+      }
+      const capabilities = Array.isArray(payload.capabilities) ? payload.capabilities : [];
+      const grantsResume = capabilities.includes("gpp/resume-1");
+      const hasResumeToken = payload.resumeToken !== undefined;
+      if (grantsResume !== hasResumeToken) {
+        found.push("welcome.resumeToken must be present iff gpp/resume-1 is granted");
+      }
+      if (payload.resumed === true && !grantsResume) {
+        found.push("welcome.resumed may be true only when gpp/resume-1 is granted");
+      }
+      break;
+    }
+    case "epoch": {
+      if (
+        Number.isInteger(payload.startsAt) &&
+        Number.isInteger(payload.endsAt) &&
+        payload.endsAt <= payload.startsAt
+      ) {
+        found.push("epoch.endsAt must be after epoch.startsAt");
+      }
+      break;
+    }
+    case "job": {
+      if (
+        Number.isInteger(payload.issuedAt) &&
+        Number.isInteger(payload.deadline) &&
+        payload.deadline <= payload.issuedAt
+      ) {
+        found.push("job.deadline must be after job.issuedAt");
+      }
+      const nonce = payload.nonce;
+      if (nonce && typeof nonce === "object") {
+        if (!isUint64Decimal(nonce.min)) found.push("job.nonce.min must be a uint64 decimal string");
+        if (!isUint64Decimal(nonce.max)) found.push("job.nonce.max must be a uint64 decimal string");
+        if (
+          isUint64Decimal(nonce.min) &&
+          isUint64Decimal(nonce.max) &&
+          BigInt(nonce.min) > BigInt(nonce.max)
+        ) {
+          found.push("job.nonce.min must not exceed job.nonce.max");
+        }
+      }
+      break;
+    }
+    case "share": {
+      if (!isUint64Decimal(payload.nonce)) {
+        found.push("share.nonce must be a uint64 decimal string");
+      }
+      break;
+    }
+    case "hashrate": {
+      if (Array.isArray(payload.devices)) {
+        const seen = new Set();
+        for (const device of payload.devices) {
+          if (!device || typeof device !== "object" || typeof device.id !== "string") continue;
+          if (seen.has(device.id)) found.push(`duplicate hashrate device id ${device.id}`);
+          seen.add(device.id);
+        }
+      }
+      break;
+    }
+    case "verdict": {
+      if (
+        payload.provider &&
+        typeof payload.provider === "object" &&
+        typeof payload.provider.status === "string" &&
+        payload.provider.status !== payload.status
+      ) {
+        found.push("verdict.provider.status must agree with verdict.status");
+      }
+      break;
+    }
+    default:
+      break;
+  }
   return found;
 }
 
@@ -525,13 +640,23 @@ function project(value) {
 /* Registry parsing and checks                                                */
 /* -------------------------------------------------------------------------- */
 
+const REGISTRY_DIRECTIONS = {
+  "M→P": ["client-to-pool"],
+  "P→M": ["pool-to-client"],
+  either: ["client-to-pool", "pool-to-client"],
+};
+
 const MESSAGE_REGISTRY = (() => {
   const text = readFileSync(join(SPEC_DIR, "03-messages.md"), "utf8");
   const registry = new Map();
   const pattern =
-    /^\| `([a-z_]+)` \| [^|]+ \| [^|]+ \| `([a-z0-9.-]+\.schema\.json)` \| (\d+) \|/gm;
+    /^\| `([a-z_]+)` \| (M→P|P→M|either) \| [^|]+ \| `([a-z0-9.-]+\.schema\.json)` \| (\d+) \|/gm;
   for (const match of text.matchAll(pattern)) {
-    registry.set(match[1], { schema: match[2], limit: Number(match[3]) });
+    registry.set(match[1], {
+      directions: REGISTRY_DIRECTIONS[match[2]],
+      schema: match[3],
+      limit: Number(match[4]),
+    });
   }
   return registry;
 })();
@@ -591,6 +716,12 @@ for (const file of fixtureFiles) {
     fail(`fixtures/${file}: messages must be a non-empty array`);
     continue;
   }
+  const declaresAnn = fixture.messages.some((entry) => entry?.message?.type === "job");
+  if (declaresAnn && fixture.metadata?.annBytes !== ANN_BYTES) {
+    fail(`fixtures/${file}: metadata.annBytes must be ${ANN_BYTES} for a job vector`);
+  } else if (fixture.metadata?.annBytes !== undefined && fixture.metadata.annBytes !== ANN_BYTES) {
+    fail(`fixtures/${file}: metadata.annBytes must be ${ANN_BYTES}`);
+  }
   for (const [index, entry] of fixture.messages.entries()) {
     const at = `fixtures/${file}[${index}]`;
     if (entry.direction !== "client-to-pool" && entry.direction !== "pool-to-client") {
@@ -616,6 +747,9 @@ for (const file of fixtureFiles) {
     if (entry.payloadSchema !== registered.schema) {
       fail(`${at}: payloadSchema must be ${registered.schema}`);
     }
+    if (!registered.directions.includes(entry.direction)) {
+      fail(`${at}: ${message.type} may only be ${registered.directions.join(" or ")}`);
+    }
     if (!envelopeSchema) continue;
     const envelopeErrors = validate(envelopeSchema, message, at);
     for (const error of envelopeErrors) fail(error);
@@ -625,6 +759,9 @@ for (const file of fixtureFiles) {
       continue;
     }
     for (const error of validate(payloadSchema, message.payload, `${at}.payload`)) fail(error);
+    for (const error of semanticErrors(message.type, message.payload)) {
+      fail(`${at}.payload: ${error}`);
+    }
 
     if (!entry.msgpack || typeof entry.msgpack.hex !== "string") {
       fail(`${at}: msgpack.hex is missing`);
@@ -659,6 +796,20 @@ for (const file of fixtureFiles) {
   }
 }
 
+const MANDATORY_FIXTURES = (() => {
+  const text = readFileSync(join(SPEC_DIR, "08-conformance.md"), "utf8");
+  const fixtures = new Set();
+  for (const line of text.split("\n")) {
+    const match = /^\| `([a-z0-9-]+\.json)` \|/.exec(line);
+    if (match) fixtures.add(match[1]);
+  }
+  return fixtures;
+})();
+
+if (MANDATORY_FIXTURES.size === 0) {
+  fail("spec/08-conformance.md: mandatory-vector table could not be parsed");
+}
+
 const index = readJson(join(FIXTURE_DIR, "index.json"));
 if (index !== null) {
   if (index.protocol !== "GPP/1") fail("fixtures/index.json: protocol must be GPP/1");
@@ -676,6 +827,10 @@ if (index !== null) {
       listed.set(entry.file, entry);
       if (typeof entry.mandatory !== "boolean") {
         fail(`fixtures/index.json: ${entry.file} mandatory must be boolean`);
+      } else if (entry.mandatory !== MANDATORY_FIXTURES.has(entry.file)) {
+        fail(
+          `fixtures/index.json: ${entry.file} mandatory must be ${MANDATORY_FIXTURES.has(entry.file)} per spec/08-conformance.md`,
+        );
       }
       if (!Array.isArray(entry.covers) || entry.covers.length === 0) {
         fail(`fixtures/index.json: ${entry.file} covers must be a non-empty array`);
@@ -694,6 +849,13 @@ if (index !== null) {
       if (fixture && fixture.protocol !== index.protocol) {
         fail(`fixtures/${entry.file}: protocol does not match index.json`);
       }
+      if (fixture && Array.isArray(entry.covers) && Array.isArray(fixture.covers)) {
+        for (const cover of entry.covers) {
+          if (!fixture.covers.includes(cover)) {
+            fail(`fixtures/index.json: ${entry.file} covers "${cover}" is not in the fixture`);
+          }
+        }
+      }
       const digest = createHash("sha256").update(bytes).digest("hex");
       if (entry.sha256 !== digest) {
         fail(
@@ -707,7 +869,439 @@ if (index !== null) {
     for (const file of listed.keys()) {
       if (!fixtureFiles.includes(file)) fail(`fixtures/index.json: ${file} is not on disk`);
     }
+    for (const file of MANDATORY_FIXTURES) {
+      if (!listed.has(file)) fail(`fixtures/index.json: mandatory vector ${file} is not listed`);
+    }
   }
+}
+
+/* -------------------------------------------------------------------------- */
+/* Negative conformance vectors, constructed in memory                        */
+/* -------------------------------------------------------------------------- */
+
+function fixtureMessage(file, index = 0) {
+  const name = file.endsWith(".json") ? file : `${file}.json`;
+  const entry = parsedFixtures.get(name)?.messages?.[index];
+  if (!entry || !entry.message) {
+    fail(`negative vectors: missing base fixture ${file}[${index}]`);
+    return null;
+  }
+  return JSON.parse(JSON.stringify(entry.message));
+}
+
+const payloadNegatives = [];
+function rejectPayload(label, schema, file, index, mutate) {
+  const message = fixtureMessage(file, index);
+  if (message === null) return;
+  mutate(message.payload, message);
+  payloadNegatives.push({ label, schema, value: message.payload });
+}
+
+const semanticNegatives = [];
+function rejectSemantics(label, type, file, index, mutate) {
+  const message = fixtureMessage(file, index);
+  if (message === null) return;
+  mutate(message.payload, message);
+  semanticNegatives.push({ label, type, value: message.payload });
+}
+
+const envelopeNegatives = [];
+function rejectEnvelope(label, file, mutate) {
+  const message = fixtureMessage(file);
+  if (message === null) return;
+  mutate(message);
+  envelopeNegatives.push({ label, value: message });
+}
+
+function expectSchemaAccepts(label, schema, value) {
+  if (!schema) {
+    fail(`negative-vector control ${label}: schema is missing`);
+    return;
+  }
+  const found = validate(schema, value);
+  if (found.length > 0) {
+    fail(`negative-vector control ${label}: schema rejected a valid value (${found[0]})`);
+  }
+}
+
+/* Envelope shape. */
+rejectEnvelope("envelope v is 2", "handshake-hello", (message) => {
+  message.v = 2;
+});
+rejectEnvelope("envelope type is unregistered", "handshake-hello", (message) => {
+  message.type = "mystery";
+});
+rejectEnvelope("envelope id is not an uppercase ULID", "handshake-hello", (message) => {
+  message.id = message.id.toLowerCase();
+});
+rejectEnvelope("envelope ts is negative", "handshake-hello", (message) => {
+  message.ts = -1;
+});
+rejectEnvelope("envelope payload is an array", "handshake-hello", (message) => {
+  message.payload = [];
+});
+rejectEnvelope("envelope payload is nil", "handshake-hello", (message) => {
+  message.payload = null;
+});
+rejectEnvelope("envelope has an extra field", "handshake-hello", (message) => {
+  message.extra = true;
+});
+rejectEnvelope("envelope is missing payload", "handshake-hello", (message) => {
+  delete message.payload;
+});
+
+/* hello */
+rejectPayload("hello without auth.rigToken", "hello.schema.json", "handshake-hello", 0, (payload) => {
+  delete payload.auth.rigToken;
+});
+rejectPayload("hello with empty auth.rigToken", "hello.schema.json", "handshake-hello", 0, (payload) => {
+  payload.auth.rigToken = "";
+});
+rejectPayload(
+  "hello with unknown accountingMode",
+  "hello.schema.json",
+  "handshake-hello-accounting-mode",
+  0,
+  (payload) => {
+    payload.accountingMode = "mixed";
+  },
+);
+rejectPayload("hello with duplicate capabilities", "hello.schema.json", "handshake-hello", 0, (payload) => {
+  payload.capabilities = ["gpp/resume-1", "gpp/resume-1"];
+});
+rejectPayload("hello with too many capabilities", "hello.schema.json", "handshake-hello", 0, (payload) => {
+  payload.capabilities = Array.from({ length: 33 }, (_, index) => `gpp/cap-${index}`);
+});
+rejectPayload("hello with an unknown platform", "hello.schema.json", "handshake-hello", 0, (payload) => {
+  payload.client.platform = "freebsd";
+});
+rejectPayload("hello with an unknown arch", "hello.schema.json", "handshake-hello", 0, (payload) => {
+  payload.client.arch = "riscv64";
+});
+rejectPayload("hello with a malformed client name", "hello.schema.json", "handshake-hello", 0, (payload) => {
+  payload.client.name = "Glyph TUI";
+});
+
+/* welcome */
+rejectPayload("welcome heartbeat interval below the floor", "welcome.schema.json", "handshake-welcome", 0, (payload) => {
+  payload.heartbeat.intervalMs = 4_999;
+});
+rejectPayload("welcome maxFrameBytes other than 262144", "welcome.schema.json", "handshake-welcome", 0, (payload) => {
+  payload.limits.maxFrameBytes = 262_143;
+});
+rejectPayload("welcome with an empty resume token", "welcome.schema.json", "handshake-welcome", 0, (payload) => {
+  payload.resumeToken = "";
+});
+rejectPayload("welcome with duplicate capabilities", "welcome.schema.json", "handshake-welcome", 0, (payload) => {
+  payload.capabilities = ["gpp/stats-1", "gpp/stats-1"];
+});
+rejectPayload("welcome with a non-boolean resumed flag", "welcome.schema.json", "handshake-welcome", 0, (payload) => {
+  payload.resumed = "false";
+});
+rejectPayload("welcome with a nil resume token", "welcome.schema.json", "handshake-welcome", 0, (payload) => {
+  payload.resumeToken = null;
+});
+rejectSemantics("welcome granting resume without a token", "welcome", "handshake-welcome", 0, (payload) => {
+  delete payload.resumeToken;
+});
+rejectSemantics("welcome with a token but no resume grant", "welcome", "handshake-welcome", 0, (payload) => {
+  payload.capabilities = ["gpp/stats-1"];
+});
+rejectSemantics("welcome resumed without a resume grant", "welcome", "handshake-welcome", 0, (payload) => {
+  payload.capabilities = ["gpp/stats-1"];
+  payload.resumed = true;
+  delete payload.resumeToken;
+});
+rejectPayload("welcome with a different major", "welcome.schema.json", "handshake-welcome", 0, (payload) => {
+  payload.protocolVersion = "2.0.0";
+});
+rejectPayload("welcome with a nonzero negotiated patch", "welcome.schema.json", "handshake-welcome", 0, (payload) => {
+  payload.protocolVersion = "1.2.3";
+});
+
+/* epoch */
+rejectPayload("epoch with an unknown phase", "epoch.schema.json", "epoch", 0, (payload) => {
+  payload.phase = "active";
+});
+rejectPayload("epoch with a negative start", "epoch.schema.json", "epoch", 0, (payload) => {
+  payload.startsAt = -1;
+});
+rejectSemantics("epoch ending at its start", "epoch", "epoch", 0, (payload) => {
+  payload.endsAt = payload.startsAt;
+});
+rejectSemantics("epoch ending before its start", "epoch", "epoch", 0, (payload) => {
+  payload.endsAt = payload.startsAt - 1;
+});
+
+/* job */
+rejectPayload("job with shift above 168", "job.schema.json", "job", 0, (payload) => {
+  payload.parent.shift = 169;
+});
+rejectPayload("job with a nil parent shift", "job.schema.json", "job", 0, (payload) => {
+  payload.parent.shift = null;
+});
+rejectPayload("non-root job parent without shift", "job.schema.json", "job", 0, (payload) => {
+  delete payload.parent.shift;
+});
+rejectPayload("virtual-root job parent with a nonzero shift", "job.schema.json", "job", 0, (payload) => {
+  payload.parent.tick = 0;
+  payload.parent.index = 4_294_967_295;
+  payload.parent.shift = 4;
+});
+rejectPayload("job with a truncated parent ANN", "job.schema.json", "job", 0, (payload) => {
+  payload.parent.ann = payload.parent.ann.slice(0, 44);
+});
+rejectPayload("job with a 31-byte seed", "job.schema.json", "job", 0, (payload) => {
+  payload.seed = Buffer.alloc(31).toString("base64");
+});
+rejectPayload("job with a zero artifact size", "job.schema.json", "job", 0, (payload) => {
+  payload.task.sizeBytes = 0;
+});
+rejectPayload("job with an extra task field", "job.schema.json", "job", 0, (payload) => {
+  payload.task.signature = "unsigned";
+});
+rejectPayload("job artifact URL with userinfo credentials", "job.schema.json", "job", 0, (payload) => {
+  payload.task.artifactUrl = "https://user:pass@artifacts.example/gpp/v1/epoch-42/task.bin";
+});
+rejectPayload("job with an unknown algorithm", "job.schema.json", "job", 0, (payload) => {
+  payload.algorithm.id = "bpp9001";
+});
+rejectPayload("job with a zero pool threshold", "job.schema.json", "job", 0, (payload) => {
+  payload.thresholds.pool = "0";
+});
+rejectSemantics("job deadline equal to issuedAt", "job", "job", 0, (payload) => {
+  payload.deadline = payload.issuedAt;
+});
+rejectSemantics("job nonce minimum above maximum", "job", "job", 0, (payload) => {
+  payload.nonce.min = "2";
+  payload.nonce.max = "1";
+});
+rejectSemantics("job nonce maximum above uint64", "job", "job", 0, (payload) => {
+  payload.nonce.max = "18446744073709551616";
+});
+
+/* share */
+rejectPayload("share with a 31-byte solution", "share.schema.json", "share-verdict", 0, (payload) => {
+  payload.solution = Buffer.alloc(31).toString("base64");
+});
+rejectPayload("share with a non-v7 shareId", "share.schema.json", "share-verdict", 0, (payload) => {
+  payload.shareId = "0192f3a4-5b6c-8d8e-9f01-23456789abcd";
+});
+rejectPayload("share with a lowercase jobId", "share.schema.json", "share-verdict", 0, (payload) => {
+  payload.jobId = payload.jobId.toLowerCase();
+});
+rejectPayload("share with a leading-zero nonce", "share.schema.json", "share-verdict", 0, (payload) => {
+  payload.nonce = "01";
+});
+rejectPayload("share with an extra field", "share.schema.json", "share-verdict", 0, (payload) => {
+  payload.score = "0";
+});
+rejectSemantics("share nonce above uint64", "share", "share-verdict", 0, (payload) => {
+  payload.nonce = "18446744073709551616";
+});
+
+/* verdict */
+rejectPayload("accepted verdict without score", "verdict.schema.json", "share-verdict", 1, (payload) => {
+  delete payload.score;
+});
+rejectPayload("accepted verdict without shift", "verdict.schema.json", "share-verdict", 1, (payload) => {
+  delete payload.shift;
+});
+rejectPayload("provider accepted verdict without credit", "verdict.schema.json", "share-verdict", 2, (payload) => {
+  delete payload.credit;
+});
+rejectPayload("stale verdict without reasonCode", "verdict.schema.json", "stale-job", 1, (payload) => {
+  delete payload.reasonCode;
+});
+rejectPayload("pool acceptance marked final", "verdict.schema.json", "share-verdict", 1, (payload) => {
+  payload.final = true;
+});
+rejectPayload("pool rejection marked non-final", "verdict.schema.json", "stale-job", 1, (payload) => {
+  payload.final = false;
+});
+rejectPayload("provider verdict marked non-final", "verdict.schema.json", "share-verdict", 2, (payload) => {
+  payload.final = false;
+});
+rejectPayload("provisional verdict carrying credit", "verdict.schema.json", "share-verdict", 1, (payload) => {
+  payload.credit = "1000";
+});
+rejectPayload("non-accepted verdict carrying credit", "verdict.schema.json", "stale-job", 1, (payload) => {
+  payload.credit = "0";
+});
+rejectPayload("verdict with an unknown status", "verdict.schema.json", "share-verdict", 1, (payload) => {
+  payload.status = "unknown";
+});
+rejectPayload("verdict with shift above 168", "verdict.schema.json", "share-verdict", 1, (payload) => {
+  payload.shift = 169;
+});
+rejectSemantics("provider status disagreeing with the verdict", "verdict", "share-verdict", 2, (payload) => {
+  payload.provider.status = "rejected";
+});
+
+/* difficulty, hashrate, credit, stats, ping, pong, error, close */
+rejectPayload("difficulty with a zero pool threshold", "difficulty.schema.json", "difficulty", 0, (payload) => {
+  payload.pool = "0";
+});
+rejectPayload("hashrate with a too-short window", "hashrate.schema.json", "hashrate", 0, (payload) => {
+  payload.windowMs = 999;
+});
+rejectPayload("hashrate with too many devices", "hashrate.schema.json", "hashrate", 0, (payload) => {
+  payload.devices = Array.from({ length: 17 }, (_, index) => ({
+    id: `gpu${index}`,
+    hashesPerSecond: "1",
+  }));
+});
+rejectPayload("hashrate with an empty device id", "hashrate.schema.json", "hashrate", 0, (payload) => {
+  payload.devices[0].id = "";
+});
+rejectSemantics("hashrate with duplicate device ids", "hashrate", "hashrate", 0, (payload) => {
+  payload.devices = [
+    { id: "gpu0", hashesPerSecond: "1" },
+    { id: "gpu0", hashesPerSecond: "2" },
+  ];
+});
+rejectPayload("credit with an unknown unit", "credit.schema.json", "credit", 0, (payload) => {
+  payload.unit = "token";
+});
+rejectPayload("credit with a negative credited score", "credit.schema.json", "credit", 0, (payload) => {
+  payload.creditedScore = "-1";
+});
+rejectPayload("stats with a negative accepted count", "stats.schema.json", "stats", 0, (payload) => {
+  payload.sharesAccepted = -1;
+});
+rejectPayload("stats with a malformed hashrate", "stats.schema.json", "stats", 0, (payload) => {
+  payload.poolHashrate = "1.";
+});
+rejectPayload("ping with a negative nonce", "ping.schema.json", "ping", 0, (payload) => {
+  payload.nonce = -1;
+});
+rejectPayload("pong with a negative serverTime", "pong.schema.json", "pong", 0, (payload) => {
+  payload.serverTime = -1;
+});
+rejectPayload("error with a lowercase code", "error.schema.json", "error", 0, (payload) => {
+  payload.code = "invalid_payload";
+});
+rejectPayload("error with an empty message", "error.schema.json", "error", 0, (payload) => {
+  payload.message = "";
+});
+rejectPayload("error with nested details", "error.schema.json", "error", 0, (payload) => {
+  payload.details = { nested: { field: "payload.solution" } };
+});
+rejectPayload("error with too many detail keys", "error.schema.json", "error", 0, (payload) => {
+  payload.details = Object.fromEntries(
+    Array.from({ length: 17 }, (_, index) => [`key${index}`, "value"]),
+  );
+});
+rejectPayload("close with an unregistered code", "close.schema.json", "close", 0, (payload) => {
+  payload.code = 1002;
+});
+rejectPayload("close with an empty reason", "close.schema.json", "close", 0, (payload) => {
+  payload.reason = "";
+});
+
+/* Cross-field constraints that JSON Schema cannot express. */
+rejectSemantics("welcome heartbeat timeout below 2 x interval", "welcome", "handshake-welcome", 0, (payload) => {
+  payload.heartbeat.intervalMs = 15_000;
+  payload.heartbeat.timeoutMs = 29_999;
+});
+
+for (const { label, schema, value } of payloadNegatives) {
+  const payloadSchema = schemas.get(schema);
+  if (!payloadSchema) {
+    fail(`negative vectors: ${label} names missing schema ${schema}`);
+    continue;
+  }
+  if (validate(payloadSchema, value).length === 0) {
+    fail(`negative vectors: ${schema} accepted a constructed invalid payload (${label})`);
+  }
+}
+
+for (const { label, schema, value } of envelopeNegatives) {
+  if (validate(envelopeSchema, value).length === 0) {
+    fail(`negative vectors: envelope.schema.json accepted a constructed invalid envelope (${label})`);
+  }
+}
+
+for (const { label, type, value } of semanticNegatives) {
+  if (semanticErrors(type, value).length === 0) {
+    fail(`negative vectors: semantic checks accepted a constructed invalid payload (${label})`);
+  }
+}
+
+/* Controls: the branches that MUST stay valid. */
+const rootJob = fixtureMessage("job");
+if (rootJob !== null) {
+  rootJob.payload.parent.tick = 0;
+  rootJob.payload.parent.index = 4_294_967_295;
+  delete rootJob.payload.parent.shift;
+  expectSchemaAccepts(
+    "legacy virtual-root parent without shift",
+    schemas.get("job.schema.json"),
+    rootJob.payload,
+  );
+  rootJob.payload.parent.shift = 0;
+  expectSchemaAccepts(
+    "virtual-root parent with shift 0",
+    schemas.get("job.schema.json"),
+    rootJob.payload,
+  );
+}
+const nonRootJob = fixtureMessage("job");
+if (nonRootJob !== null) {
+  nonRootJob.payload.parent.shift = 0;
+  expectSchemaAccepts(
+    "non-root parent with explicit shift 0",
+    schemas.get("job.schema.json"),
+    nonRootJob.payload,
+  );
+}
+
+/* MessagePack profile: malformed bytes are constructed, never shipped. */
+function expectDecodeRejects(label, hex) {
+  try {
+    decodeDocument(Buffer.from(hex, "hex"));
+  } catch {
+    return;
+  }
+  fail(`negative vectors: MessagePack decoder accepted invalid bytes (${label})`);
+}
+
+const pingHex = parsedFixtures.get("ping.json")?.messages?.[0]?.msgpack?.hex;
+if (typeof pingHex === "string") {
+  expectDecodeRejects("trailing bytes", `${pingHex}00`);
+  expectDecodeRejects("concatenated envelopes", `${pingHex}${pingHex}`);
+  expectDecodeRejects("truncated document", pingHex.slice(0, -2));
+} else {
+  fail("negative vectors: ping fixture has no canonical bytes for codec checks");
+}
+expectDecodeRejects("duplicate map keys", "82a16101a16102");
+expectDecodeRejects("float64 value", "81a178cb3ff8000000000000");
+expectDecodeRejects("float32 value", "81a178ca3fc00000");
+expectDecodeRejects("extension value", "81a178d40000");
+expectDecodeRejects("non-string map key", "8101c0");
+expectDecodeRejects("invalid UTF-8 map key", "81a1ffc0");
+expectDecodeRejects("reserved MessagePack code", "c1");
+expectDecodeRejects("map entry cap", "de0041");
+expectDecodeRejects("array entry cap", "dd00001001");
+expectDecodeRejects("nesting depth cap", "919191919191919191c0");
+
+/* Receivers must accept valid non-canonical widths; canonicalization is a
+ * sender property, not a decode requirement. */
+const nonCanonical = "81a178cd0001";
+try {
+  const decoded = decodeDocument(Buffer.from(nonCanonical, "hex"));
+  if (!same(decoded, { x: 1 })) {
+    fail("negative vectors: non-canonical uint16 encoding decoded incorrectly");
+  }
+  if (encodeCanonical(decoded).toString("hex") !== "81a17801") {
+    fail("negative vectors: non-canonical uint16 encoding did not canonicalize");
+  }
+} catch (error) {
+  fail(
+    `negative vectors: receiver rejected a valid non-canonical width (${
+      error instanceof Error ? error.message : String(error)
+    })`,
+  );
 }
 
 if (errors.length > 0) {
@@ -717,6 +1311,8 @@ if (errors.length > 0) {
 } else {
   console.log(
     `ok: ${schemaFiles.length} schemas, ${fixtureFiles.length} fixtures, ` +
-      `${MESSAGE_REGISTRY.size} registered message types`,
+      `${MESSAGE_REGISTRY.size} registered message types, ` +
+      `${payloadNegatives.length + envelopeNegatives.length + semanticNegatives.length} ` +
+      "constructed negative vectors",
   );
 }

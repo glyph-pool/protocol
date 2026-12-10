@@ -52,6 +52,7 @@
       "type": "object",
       "required": ["status"],
       "additionalProperties": false,
+      "description": "Provider decision snapshot. When present, status MUST agree with the top-level status (accepted/rejected/stale); a disagreement is a pool bug.",
       "properties": {
         "status": {
           "type": "string",
@@ -90,6 +91,47 @@
         "required": ["stage", "status"]
       },
       "then": { "required": ["credit"] }
+    },
+    {
+      "description": "A pool-stage acceptance is provisional (final false).",
+      "if": {
+        "properties": {
+          "stage": { "const": "pool" },
+          "status": { "const": "accepted" }
+        },
+        "required": ["stage", "status"]
+      },
+      "then": { "properties": { "final": { "const": false } } }
+    },
+    {
+      "description": "A pool-stage local rejection or stale outcome is final.",
+      "if": {
+        "properties": {
+          "stage": { "const": "pool" },
+          "status": { "enum": ["rejected", "stale"] }
+        },
+        "required": ["stage", "status"]
+      },
+      "then": { "properties": { "final": { "const": true } } }
+    },
+    {
+      "description": "Every provider-stage verdict is final.",
+      "if": {
+        "properties": { "stage": { "const": "provider" } },
+        "required": ["stage"]
+      },
+      "then": { "properties": { "final": { "const": true } } }
+    },
+    {
+      "description": "Credit is present only on a provider-stage accepted verdict; provisional and non-accepted verdicts never grant credit.",
+      "if": { "required": ["credit"] },
+      "then": {
+        "properties": {
+          "stage": { "const": "provider" },
+          "status": { "const": "accepted" }
+        },
+        "required": ["stage", "status"]
+      }
     }
   ]
 }
