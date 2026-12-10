@@ -92,6 +92,27 @@
           "minimum": 0
         }
       }
+    },
+    "state": {
+      "type": "string",
+      "enum": [
+        "running",
+        "idle",
+        "error"
+      ],
+      "description": "Miner worker state at the sample."
+    },
+    "errorCode": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 64,
+      "description": "Stable error code when state is error."
+    },
+    "errorMessage": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 256,
+      "description": "Bounded operator-facing error message."
     }
   }
 }

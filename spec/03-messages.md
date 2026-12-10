@@ -495,6 +495,9 @@ Example, final (fixture `share-verdict`, third message):
 | `threads` | integer | no | 1–256 | CPU scoring threads. |
 | `jobId` | string | no | 1–128 bytes | Current job, when assigned. |
 | `shares` | object | no | submitted/accepted/rejected integers ≥ 0 | Miner-side share counters. |
+| `state` | string | no | `running`, `idle`, or `error` | Worker state at the sample. |
+| `errorCode` | string | no | 1–64 bytes | Stable error code when `state` is `error`. |
+| `errorMessage` | string | no | 1–256 bytes | Bounded operator-facing error text. |
 
 Device entry: `id` (string, 1–64 bytes, unique within the array),
 `hashesPerSecond` (decimal-fraction).
