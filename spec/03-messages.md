@@ -243,6 +243,7 @@ or threshold means a new `jobId`. See
 | `thresholds` | map | yes | `pool`, `network` decimals > 0 | `pool` is the shift-0 error ceiling; a shifted child may exceed it. `network` is the network-solution maximum. |
 | `nonce` | map | yes | `min` ≤ `max`, decimal uint64 strings | Allowed uint64 search-index hint range, inclusive; not the Qubic nonce. |
 | `algorithm` | map | yes | `id` = `"bpp9000"`, `version` string | Scoring algorithm identity. |
+| `walk` | map | no | see below | Optional weighted walk recipe and root cut. Absent keeps the legacy uniform nonce sampler. |
 
 `parent`: `tick` (uint64), `index` (uint32), `score` (decimal), `shift`
 (integer 0–168, required on new jobs), `ann` (bytes, exactly 34,816). A legacy
@@ -266,6 +267,39 @@ mining seed (`spectrumDigest`, 32 bytes). It is not a job field: the miner or
 pool extracts it only after verifying `artifactSha256` and `sizeBytes`, and
 initializes the scorer with both that epoch seed and `job.seed` (the computor
 identity public key).
+
+`walk` is optional and purely an optimization hint; a miner that ignores it
+still mines valid shares with its default sampler. Its fields are:
+
+| Field | Type | Required | Constraints | Meaning |
+| --- | --- | --- | --- | --- |
+| `arms` | array | yes | 1–32 entries | Weighted walk shapes. |
+| `salt` | decimal | yes | uint64 decimal string | Job-fixed salt, nonce bytes 16..24 little-endian. |
+| `cut` | integer[] | no | 1–3,072 unique slots 0..3,071 | Root cut: slots that must be rewired in the opening steps. |
+| `cutSteps` | integer | no | 1–1,000 | Opening steps in which every cut slot must be rewired. |
+
+Each `arms` entry is a three-element array `[L, K, weight]`: `L` (integer
+1–10) is changes per step, `K` (integer 0–255) is the mutation budget, and
+`weight` is a positive integer relative weight. Floats are forbidden by the
+MessagePack profile, so weights are scaled integers, not probabilities. The
+miner selects one arm per nonce in proportion to its weight.
+
+`cut` and `cutSteps` are both present or both absent. A root cut walk asks the
+miner to search a nonce counter whose first `cutSteps` walk steps rewire every
+listed ANN slot, then continue the normal walk. This is a search aid, not an
+acceptance rule: the pool still scores the submitted nonce exactly, and a
+miner that cannot run the cut search may fall back to fresh counters.
+
+Example walk payload fragment:
+
+```json
+"walk": {
+  "arms": [[10, 36, 50], [10, 0, 35], [1, 0, 8], [1, 1, 7]],
+  "salt": "9000000000000000",
+  "cut": [1, 9],
+  "cutSteps": 4
+}
+```
 
 Example (fixture `job`). The `ann` value is shown as a placeholder solely to
 keep this example readable; the normative fixture carries all 34,816 bytes, and

@@ -59,6 +59,18 @@
       "sha256": "13dae8d67a33bd7f8f2631772ce98c17a8dac76400b92d9df197f796a70eec2f"
     },
     {
+      "file": "job-walk.json",
+      "mandatory": false,
+      "covers": [
+        "job",
+        "walk",
+        "arms",
+        "salt",
+        "cut"
+      ],
+      "sha256": "e601117d01b2bfa866ace4d536eaa3a47477d88255f8351c647989234199d819"
+    },
+    {
       "file": "difficulty.json",
       "mandatory": true,
       "covers": [

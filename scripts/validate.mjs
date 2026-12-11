@@ -269,6 +269,67 @@ function semanticErrors(type, payload) {
           found.push("job.nonce.min must not exceed job.nonce.max");
         }
       }
+      const walk = payload.walk;
+      if (walk !== undefined) {
+        if (!walk || typeof walk !== "object" || Array.isArray(walk)) {
+          found.push("job.walk must be an object");
+        } else {
+          if (!isUint64Decimal(walk.salt)) {
+            found.push("job.walk.salt must be a uint64 decimal string");
+          }
+          const arms = walk.arms;
+          if (!Array.isArray(arms) || arms.length < 1 || arms.length > 32) {
+            found.push("job.walk.arms must have 1..32 entries");
+          } else {
+            arms.forEach((arm, index) => {
+              if (!Array.isArray(arm) || arm.length !== 3) {
+                found.push(`job.walk.arms[${index}] must be [L, K, weight]`);
+                return;
+              }
+              const [l, k, weight] = arm;
+              if (!Number.isInteger(l) || l < 1 || l > 10) {
+                found.push(`job.walk.arms[${index}] L must be an integer 1..10`);
+              }
+              if (!Number.isInteger(k) || k < 0 || k > 255) {
+                found.push(`job.walk.arms[${index}] K must be an integer 0..255`);
+              }
+              if (!Number.isInteger(weight) || weight < 1) {
+                found.push(`job.walk.arms[${index}] weight must be a positive integer`);
+              }
+            });
+          }
+          const hasCut = Object.hasOwn(walk, "cut");
+          const hasCutSteps = Object.hasOwn(walk, "cutSteps");
+          if (hasCut !== hasCutSteps) {
+            found.push("job.walk.cut and job.walk.cutSteps must both be present or both absent");
+          }
+          if (hasCut) {
+            const cut = walk.cut;
+            if (!Array.isArray(cut) || cut.length < 1 || cut.length > 3072) {
+              found.push("job.walk.cut must have 1..3072 slots");
+            } else {
+              const seen = new Set();
+              for (const slot of cut) {
+                if (!Number.isInteger(slot) || slot < 0 || slot > 3071) {
+                  found.push("job.walk.cut slots must be integers 0..3071");
+                  break;
+                }
+                if (seen.has(slot)) {
+                  found.push("job.walk.cut slots must be unique");
+                  break;
+                }
+                seen.add(slot);
+              }
+            }
+          }
+          if (hasCutSteps) {
+            const steps = walk.cutSteps;
+            if (!Number.isInteger(steps) || steps < 1 || steps > 1000) {
+              found.push("job.walk.cutSteps must be an integer 1..1000");
+            }
+          }
+        }
+      }
       break;
     }
     case "share": {
@@ -1078,6 +1139,42 @@ rejectSemantics("job nonce minimum above maximum", "job", "job", 0, (payload) =>
 });
 rejectSemantics("job nonce maximum above uint64", "job", "job", 0, (payload) => {
   payload.nonce.max = "18446744073709551616";
+});
+rejectSemantics("job walk salt above uint64", "job", "job-walk", 0, (payload) => {
+  payload.walk.salt = "18446744073709551616";
+});
+rejectSemantics("job walk arm L outside the walk law", "job", "job-walk", 0, (payload) => {
+  payload.walk.arms[0][0] = 0;
+});
+rejectSemantics("job walk arm K above the mutation budget", "job", "job-walk", 0, (payload) => {
+  payload.walk.arms[0][1] = 256;
+});
+rejectSemantics("job walk arm with a zero weight", "job", "job-walk", 0, (payload) => {
+  payload.walk.arms[0][2] = 0;
+});
+rejectSemantics("job walk arm with a fractional weight", "job", "job-walk", 0, (payload) => {
+  payload.walk.arms[0][2] = 0.5;
+});
+rejectSemantics("job walk cut without cutSteps", "job", "job-walk", 0, (payload) => {
+  delete payload.walk.cutSteps;
+});
+rejectSemantics("job walk cutSteps without cut", "job", "job-walk", 0, (payload) => {
+  delete payload.walk.cut;
+});
+rejectPayload("job walk cut slot above 3071", "job.schema.json", "job-walk", 0, (payload) => {
+  payload.walk.cut = [1, 3072];
+});
+rejectPayload("job walk duplicate cut slot", "job.schema.json", "job-walk", 0, (payload) => {
+  payload.walk.cut = [1, 1];
+});
+rejectPayload("job walk cutSteps above 1000", "job.schema.json", "job-walk", 0, (payload) => {
+  payload.walk.cutSteps = 1001;
+});
+rejectSemantics("job walk empty arms", "job", "job-walk", 0, (payload) => {
+  payload.walk.arms = [];
+});
+rejectPayload("job walk arm of four elements", "job.schema.json", "job-walk", 0, (payload) => {
+  payload.walk.arms[0] = [1, 0, 1, 2];
 });
 
 /* share */

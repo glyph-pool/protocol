@@ -186,6 +186,43 @@ Rules:
   partition the range across devices. The pool DOES require that the range is
   respected and that work is not double-claimed.
 
+### 7.1 Optional walk recipe
+
+A job MAY carry `walk` to steer the miner's nonce sampler. It is additive and
+never required: a miner that ignores it still produces valid shares, and a job
+without `walk` keeps the legacy uniform sampler. A `walk` job is immutable like
+every other job field; changing it requires a new `jobId`.
+
+| Field | Type | Rule |
+| --- | --- | --- |
+| `arms` | array | 1–32 three-element arrays `[L, K, weight]`. `L` integer 1–10, `K` integer 0–255, `weight` positive integer relative weight. At least one arm is required. |
+| `salt` | decimal string | uint64, no leading zeros. Fixed for the job and written little-endian into nonce bytes 16..24. |
+| `cut` | integer array | Optional. 1–3,072 unique ANN link slots in `0..3071`. |
+| `cutSteps` | integer | Optional. 1–1,000. Present iff `cut` is present. |
+
+Semantics:
+
+- The miner selects one arm per nonce in proportion to `weight` and builds the
+  32-byte nonce with `nonce[0] = 1`, `nonce[1] = (2 << 4) | L`, `nonce[2] = K`,
+  a fresh 64-bit counter at bytes 8..16, and `salt` at bytes 16..24, all
+  little-endian. Bytes 3..8 and 24..32 are zero. Bytes 0..3 do not enter the
+  mutation hash; the counter and salt do. A cut walk replaces the fresh counter
+  with one the external search found, so its opening steps carry the cut.
+- A `cut` walk asks for a counter whose opening `cutSteps` changes rewire every
+  listed slot. The miner SHOULD search such a counter (for example with the
+  scorer's `craft` operation) and MUST otherwise continue with a fresh counter;
+  a failed cut search is not a share rejection. The pool scores the submitted
+  nonce exactly and never depends on the cut.
+- `share.nonce` remains the bounded search-index hint. When a crafted counter is
+  not representable in the job range, the miner MAY submit any in-range hint:
+  dedup is by `(jobId, sha256(solution))`, not by the hint (see §7).
+- Validation: an arm outside the walk law, a salt above uint64, a duplicate or
+  out-of-range cut slot, `cutSteps` outside 1..1,000, or `cut`/`cutSteps`
+  without its pair makes the job `INVALID_PAYLOAD`; the miner MUST NOT mine it.
+  Unknown extra fields are ignored at the wire layer like every other GPP/1
+  field (see [`07-versioning.md`](07-versioning.md)); the schema is
+  release-pinned and flags them for local validation.
+
 ## 8. Deadline and freshness windows
 
 All times are pool clock.

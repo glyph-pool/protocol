@@ -191,6 +191,83 @@
           "pattern": "^[0-9A-Za-z][0-9A-Za-z.+-]{0,31}$"
         }
       }
+    },
+    "walk": {
+      "type": "object",
+      "description": "Optional walk recipe. Absent jobs keep the legacy uniform nonce sampler. See spec/04-jobs-shares.md §7.1.",
+      "required": ["arms", "salt"],
+      "additionalProperties": false,
+      "properties": {
+        "arms": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 32,
+          "description": "Weighted walk shapes. Each arm is [L, K, weight]: L changes per step 1..10, mutation budget K 0..255, and a positive integer relative weight. Floats are forbidden by the MessagePack profile.",
+          "items": {
+            "type": "array",
+            "minItems": 3,
+            "maxItems": 3,
+            "prefixItems": [
+              {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 10
+              },
+              {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 255
+              },
+              {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 4294967295
+              }
+            ]
+          }
+        },
+        "salt": {
+          "type": "string",
+          "pattern": "^(0|[1-9][0-9]{0,19})$",
+          "description": "Job-fixed uint64 salt, written little-endian into nonce bytes 16..24. Decimal string, like job.nonce."
+        },
+        "cut": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 3072,
+          "uniqueItems": true,
+          "description": "Root cut walk: these ANN link slots (0..3071) must be rewired in the first cutSteps steps.",
+          "items": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 3071
+          }
+        },
+        "cutSteps": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 1000,
+          "description": "Number of opening steps in which every cut slot must be rewired."
+        }
+      },
+      "allOf": [
+        {
+          "if": {
+            "required": ["cut"]
+          },
+          "then": {
+            "required": ["cutSteps"]
+          }
+        },
+        {
+          "if": {
+            "required": ["cutSteps"]
+          },
+          "then": {
+            "required": ["cut"]
+          }
+        }
+      ]
     }
   }
 }

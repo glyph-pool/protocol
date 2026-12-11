@@ -13,6 +13,11 @@ Fixes and conformance checks that do not change any published fixture bytes.
   virtual-root parent (tick 0, index 4294967295) has shift 0 and may omit it
   for legacy jobs; every non-root parent requires it. A root reference with a
   nonzero shift is invalid.
+- `job.schema.json` adds the optional `walk` recipe: weighted `arms`
+  (`[L, K, weight]` with integer weights because floats are forbidden), a
+  uint64 `salt` as a decimal string, and an optional root `cut`/`cutSteps`
+  pair. Jobs without `walk` are unchanged, and the new fixture `job-walk.json`
+  covers the additive vector.
 - `verdict.schema.json` now encodes the finality table: a pool-stage
   acceptance is provisional, pool-stage local rejections are final, and every
   provider-stage verdict is final. Credit is accepted only on a
